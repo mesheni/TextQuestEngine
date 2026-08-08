@@ -1,0 +1,16 @@
+# Build artifacts
+bin/
+obj/
+
+# Game saves
+stories/.saves/
+
+# Local evidence (QA transcripts)
+.omo/evidence/
+
+# Code intelligence index
+.codegraph/
+
+# IDE
+*.user
+.vs/
