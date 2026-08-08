@@ -1,0 +1,159 @@
+using TextQuestEngine.Stories.Model;
+
+namespace TextQuestEngine.Stories.Validation;
+
+/// <summary>
+/// Валидация структуры истории: висячие таргеты выборов и Goto, тупики без пометки окончания,
+/// best-effort проверка условий на неизвестные флаги/переменные/предметы.
+/// Чистая проверка: без мутаций входной модели и без загрузки файлов.
+/// </summary>
+public sealed class StoryValidator
+{
+    /// <summary>
+    /// Имя флага-маркера концовки (конвенция v1): узел-концовка помечается сайд-эффектом
+    /// <c>SetFlag("ending", true)</c> на любом выборе, ведущем в этот узел.
+    /// </summary>
+    public const string EndingFlagName = "ending";
+
+    /// <summary>Валидирует структуру истории.</summary>
+    /// <param name="story">Иммутабельная модель истории.</param>
+    /// <returns>Отчёт с ошибками и предупреждениями.</returns>
+    public ValidationReport Validate(StoryDocument story)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+
+        var errors = new List<ValidationError>();
+
+        // Проход 1: собрать «написанные» имена (флаги/переменные/предметы) и узлы, помеченные как концовки.
+        var writtenFlags = new HashSet<string>(StringComparer.Ordinal);
+        var writtenVars = new HashSet<string>(StringComparer.Ordinal);
+        var writtenItems = new HashSet<string>(StringComparer.Ordinal);
+        var endingMarkedNodes = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var node in story.Nodes.Values)
+        {
+            foreach (var choice in node.Choices)
+            {
+                foreach (var effect in choice.SideEffects)
+                {
+                    switch (effect)
+                    {
+                        case SetFlag set:
+                            writtenFlags.Add(set.Flag);
+                            if (string.Equals(set.Flag, EndingFlagName, StringComparison.Ordinal) && set.Value)
+                            {
+                                endingMarkedNodes.Add(choice.TargetNodeId);
+                            }
+
+                            break;
+                        case ClearFlag clear:
+                            writtenFlags.Add(clear.Flag);
+                            break;
+                        case SetVar set:
+                            writtenVars.Add(set.Var);
+                            break;
+                        case IncVar inc:
+                            writtenVars.Add(inc.Var);
+                            break;
+                        case AddItem add:
+                            writtenItems.Add(add.Item);
+                            break;
+                        case RemoveItem remove:
+                            writtenItems.Add(remove.Item);
+                            break;
+                    }
+                }
+            }
+        }
+
+        // Проход 2: проверки по узлам.
+        foreach (var (nodeId, node) in story.Nodes)
+        {
+            foreach (var choice in node.Choices)
+            {
+                if (!story.Nodes.ContainsKey(choice.TargetNodeId))
+                {
+                    errors.Add(new ValidationError(
+                        ValidationErrorLevel.Error,
+                        $"Выбор '{choice.Label}' в узле '{nodeId}' ведёт в несуществующий узел '{choice.TargetNodeId}'.",
+                        nodeId,
+                        choice.Label));
+                }
+
+                foreach (var effect in choice.SideEffects)
+                {
+                    if (effect is Goto go && !story.Nodes.ContainsKey(go.TargetNodeId))
+                    {
+                        errors.Add(new ValidationError(
+                            ValidationErrorLevel.Error,
+                            $"Сайд-эффект Goto выбора '{choice.Label}' в узле '{nodeId}' ведёт в несуществующий узел '{go.TargetNodeId}'.",
+                            nodeId,
+                            choice.Label));
+                    }
+                }
+
+                if (choice.Condition is not null)
+                {
+                    CheckUnknownReference(choice, nodeId, errors, writtenFlags, writtenVars, writtenItems);
+                }
+            }
+
+            // Тупик: ноль выборов (терминальный узел) или все выборы ведут в сам узел (самоссылающийся цикл).
+            var isDeadEnd = node.Choices.All(choice => choice.TargetNodeId == node.Id);
+            if (isDeadEnd && !endingMarkedNodes.Contains(nodeId))
+            {
+                errors.Add(new ValidationError(
+                    ValidationErrorLevel.Warning,
+                    $"Узел '{nodeId}' — тупик без пометки окончания: добавьте SetFlag(\"{EndingFlagName}\", true) на выборе, ведущем в этот узел.",
+                    nodeId,
+                    Warning: WarningLevel.MissingEndingFlag));
+            }
+        }
+
+        return new ValidationReport(errors);
+    }
+
+    /// <summary>
+    /// Best-effort проверка условия: если имя флага/переменной/предмета нигде в истории не «пишется»
+    /// (SetFlag/ClearFlag, SetVar/IncVar, AddItem/RemoveItem), условие, скорее всего, никогда не выполнится.
+    /// Полное обнаружение невозможно (состояние может прийти из сохранений), поэтому — только предупреждение.
+    /// </summary>
+    private static void CheckUnknownReference(
+        Choice choice,
+        string nodeId,
+        List<ValidationError> errors,
+        HashSet<string> writtenFlags,
+        HashSet<string> writtenVars,
+        HashSet<string> writtenItems)
+    {
+        var condition = choice.Condition;
+        if (condition is null)
+        {
+            // Недостижимо: вызывается только для не-null условия (guard в Validate).
+            throw new ArgumentException("Condition не может быть null.", nameof(choice));
+        }
+
+        var (kind, name, written) = condition switch
+        {
+            FlagIsSet flag => ("флаг", flag.Flag, writtenFlags),
+            VarEq eq => ("переменную", eq.Var, writtenVars),
+            VarGt gt => ("переменную", gt.Var, writtenVars),
+            VarLt lt => ("переменную", lt.Var, writtenVars),
+            HasItem item => ("предмет", item.Item, writtenItems),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(condition),
+                condition.GetType(),
+                $"Неизвестный тип условия: {condition.GetType().Name}."),
+        };
+
+        if (!written.Contains(name))
+        {
+            errors.Add(new ValidationError(
+                ValidationErrorLevel.Warning,
+                $"Условие выбора '{choice.Label}' в узле '{nodeId}' ссылается на {kind} '{name}', который нигде в истории не устанавливается (best-effort проверка).",
+                nodeId,
+                choice.Label,
+                WarningLevel.UnknownConditionReference));
+        }
+    }
+}

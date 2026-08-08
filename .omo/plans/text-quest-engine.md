@@ -149,7 +149,7 @@
   QA scenarios: happy -> `dotnet test --filter ~StoryLoaderTests` проходит; `.omo/evidence/task-5-text-quest-engine.txt`. failure -> malformed JSON -> `JsonException`; отсутствует `startNodeId` -> `InvalidOperationException`; неизвестный `$type` условия -> STJ бросает `JsonException` с упоминанием дискриминатора.
   Commit: Y | feat(stories): JSON story loader v1 с дискриминатором
 
-- [ ] 6. StoryValidator (уникальные id, висячие таргеты, тупики, некорректные условия)
+- [x] 6. StoryValidator (уникальные id, висячие таргеты, тупики, некорректные условия)
   What to do / Must NOT do: В `src/TextQuestEngine/Stories/Validation/` добавить `StoryValidator.Validate(StoryDocument)` возвращающий `ValidationReport(IReadOnlyList<ValidationError>)`. Ошибки: любой `Choice.TargetNodeId` не в `Nodes` (висячий); `SideEffect.Goto.TargetNodeId` не в `Nodes`; терминальный узел (ноль выбором) без пометки окончания — ПРЕДУПРЕЖДЕНИЕ (`WarningLevel.MissingEndingFlag`); `Choice.Condition`, ссылающийся на неизвестный флаг/переменную — best-effort ПРЕДУПРЕЖДЕНИЕ (нельзя полностью обнаружить — пропустить строгую проверку). Без мутаций, без загрузки файлов.
   Parallelization: Волна 2 | Blocked by: T2 | Blocks: T13
   References: Stories/Model (T2). (ПРИМЕЧАНИЕ: валидатор НЕ нуждается в загрузчике T5 — blocked-by T2.)
