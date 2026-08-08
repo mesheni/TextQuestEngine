@@ -17,4 +17,12 @@ public static class HotkeyMap
         (ConsoleKey.S, "сохранить"),
         (ConsoleKey.Oem2, "помощь"),
     ];
+
+    /// <summary>Текстовое представление клавиши для легенды.</summary>
+    public static string KeyToText(ConsoleKey key)
+        => key switch
+        {
+            ConsoleKey.Oem2 => "?",
+            _ => key.ToString(),
+        };
 }

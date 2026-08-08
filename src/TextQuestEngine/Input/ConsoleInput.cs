@@ -75,16 +75,9 @@ public sealed class ConsoleInput : IInput
                 builder.Append("  ");
             }
 
-            builder.Append($"[bold]{KeyToText(key)}[/] {action}");
+            builder.Append($"[bold]{HotkeyMap.KeyToText(key)}[/] {action}");
         }
 
         _console.Write(new Markup(builder.ToString()));
     }
-
-    private static string KeyToText(ConsoleKey key)
-        => key switch
-        {
-            ConsoleKey.Oem2 => "?",
-            _ => key.ToString(),
-        };
 }

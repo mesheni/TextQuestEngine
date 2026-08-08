@@ -197,7 +197,7 @@
   QA scenarios: happy -> `dotnet test --filter ~ChoiceMenuTests` проходит; `.omo/evidence/task-11-text-quest-engine.txt`. failure -> если Engine передаёт пустой surviving-список, `ConsoleInput` бросает `InvalidOperationException("No choices available")` (Engine должен был уже short-circuit к `Finished` — assert контракта).
   Commit: Y | feat(input): menu-first ConsoleInput + хoткеи + confirm prompt
 
-- [ ] 12. CommandParser (глагол+объект) + help / inventory / look
+- [x] 12. CommandParser (глагол+объект) + help / inventory / look
   What to do / Must NOT do: В `src/TextQuestEngine/Input/` добавить `CommandParser`, принимающий свободный текст из `IInput.ReadText` (T11) формы `<verb> [<object>]` (case-insensitive) и маппящий глаголы: `look`/`l`, `inventory`/`inv`/`i`, `save [<slot>]`, `load <slot>`, `quit`/`q`, `help`/`?`, `go <nodeId>` (алиас). Неизвестный глагол → `UnknownCommand(text)` (подтип УЖЕ в `Command` union из T7 — НЕ переопределять). Пустой/whitespace ввод → `IgnoredCommand` (тоже из T7). Добавить `HelpCommand`, рендерящий таблицу глаголов + легенду хoткеев через `IRenderer`. НЕ делать это дефолтным режимом ввода (`ConsoleInput` menu-first) — подключать только когда игрок переключает "free text" режим через хоткей (напр. `F`). НЕ поддерживать глаголы вне `Command` union.
   Parallelization: Волна 3 | Blocked by: T11 | Blocks: T14
   References: Core command union (T7); IInput.ReadText (T7/T11).

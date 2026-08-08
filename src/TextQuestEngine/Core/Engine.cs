@@ -1,3 +1,4 @@
+using TextQuestEngine.Input;
 using TextQuestEngine.Stories.Evaluator;
 using TextQuestEngine.Stories.Model;
 
@@ -108,9 +109,8 @@ public sealed class Engine : IEngine
                     break;
 
                 case Help:
-                    await _renderer.WriteMarkupAsync(
-                        "Команды: выбор варианта — цифры/стрелки; i — инвентарь; l — осмотреться; s — сохранить; q — выйти.",
-                        _ct);
+                    // Полная справка: таблица глаголов + легенда хoткеев (T12).
+                    await HelpCommand.RenderAsync(_renderer, _ct);
                     break;
 
                 case Quit:
