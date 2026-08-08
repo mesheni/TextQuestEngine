@@ -118,6 +118,27 @@ public class EngineTests
         Assert.Contains("MARKUP:Ошибка: узел 'missing' не найден в истории.", renderer.Log);
     }
 
+    /// <summary>
+    /// Загрузка несуществующего слота: SaveManager (T8) бросает FileNotFoundException —
+    /// движок перехватывает, цикл продолжается без краша.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_LoadMissingSlot_CatchesFileNotFoundAndContinues()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new Engine(
+            TwoNodeStory(),
+            renderer,
+            new ScriptedInput(new Load("nonexistent"), new Quit()),
+            new ThrowingSaveManager(),
+            new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Quit, result);
+        Assert.Contains("MARKUP:Слот 'nonexistent' не найден.", renderer.Log);
+    }
+
     // --- Фейки ---
 
     /// <summary>Записывающий рендерер: каждый вызов добавляет маркер в Log.</summary>
@@ -173,5 +194,17 @@ public class EngineTests
             => _commands.Count > 0 ? _commands.Dequeue() : new Quit();
 
         public string? ReadText(string prompt) => null;
+    }
+
+    /// <summary>Фейк SaveManager: Load всегда бросает FileNotFoundException (слот не существует).</summary>
+    private sealed class ThrowingSaveManager : ISaveManager
+    {
+        public string Save(GameState state, string slotName) => throw new NotSupportedException();
+
+        public GameState? Load(string slotName) => throw new FileNotFoundException($"Слот '{slotName}' не найден.");
+
+        public IReadOnlyList<string> ListSlots() => throw new NotSupportedException();
+
+        public void Delete(string slotName) => throw new NotSupportedException();
     }
 }

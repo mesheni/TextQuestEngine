@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TextQuestEngine.Core;
 
 /// <summary>
@@ -8,6 +10,11 @@ namespace TextQuestEngine.Core;
 /// </summary>
 public sealed record GameState
 {
+    /// <summary>
+    /// Конструктор для System.Text.Json (снимки SaveManager, T8): параметры соответствуют
+    /// camelCase-свойствам v1-схемы сохранений.
+    /// </summary>
+    [JsonConstructor]
     private GameState(
         string currentNodeId,
         IReadOnlyList<string> visited,

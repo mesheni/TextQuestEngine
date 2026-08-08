@@ -165,7 +165,19 @@ public sealed class Engine : IEngine
             return;
         }
 
-        var loaded = _saveManager.Load(load.SlotName);
+        GameState? loaded;
+        try
+        {
+            loaded = _saveManager.Load(load.SlotName);
+        }
+        catch (FileNotFoundException)
+        {
+            // SaveManager (T8) бросает FileNotFoundException для несуществующего слота —
+            // цикл продолжается, игрок остаётся в текущем состоянии.
+            await _renderer.WriteMarkupAsync($"Слот '{load.SlotName}' не найден.", _ct);
+            return;
+        }
+
         if (loaded is null)
         {
             await _renderer.WriteMarkupAsync($"Слот '{load.SlotName}' не найден.", _ct);

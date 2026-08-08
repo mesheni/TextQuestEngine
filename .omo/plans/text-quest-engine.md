@@ -165,7 +165,7 @@
   QA scenarios: happy -> `dotnet test --filter ~EngineTests` проходит; `.omo/evidence/task-7-text-quest-engine.txt`. failure -> `Choose(7)` (out-of-range выживших выборов) отклоняется как невалидный, цикл продолжается без краша.
   Commit: Y | feat(core): абстракции движка + цикл + Command union
 
-- [ ] 8. SaveManager (ISaveManager impl, JSON-снимок v1, autosave + именованные слоты, версия схемы, явный savesRoot)
+- [x] 8. SaveManager (ISaveManager impl, JSON-снимок v1, autosave + именованные слоты, версия схемы, явный savesRoot)
   What to do / Must NOT do: В `src/TextQuestEngine/Core/Save/` добавить `class SaveManager : ISaveManager` (интерфейс из T7). Конструктор: `SaveManager(string savesRoot, string storyId)` где `storyId` = `StoryDocument.Id.ToString()` (строка). `Save(state, slot)` пишет `Path.Combine(savesRoot, storyId, slot + ".json")`; `Load(slot)` читает; `ListSlots()` список файлов; `Delete(slot)`. DTO снимка `SaveSnapshotV1(int SchemaVersion=1, string StoryId, DateTime SavedAt, GameState State)` сериализуется STJ camelCase. Разрешение `savesRoot`: если относительный, разрешить против `AppContext.BaseDirectory` (директория build-вывода) и создать директории при первом сохранении. Защита от чужой истории: `Load` чей `StoryId !=` ожидаемый бросает `InvalidOperationException`. `Program.cs` (T1/T15) передаёт разумный дефолт `savesRoot = Path.Combine(AppContext.BaseDirectory, "stories", ".saves")` и `storyId = story.Id.ToString()`. НЕ сериализовать StoryDocument. НЕ предполагать cwd.
   Parallelization: Волна 2 | Blocked by: T3 (и контракт T7 — T7 может быть в той же волне; если T7 не готов, кодируйте против сигнатуры `ISaveManager` как специфицировано здесь) | Blocks: T14
   References: Core/GameState (T3); ISaveManager iface (T7).
