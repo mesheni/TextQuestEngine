@@ -113,7 +113,7 @@
   QA scenarios: happy -> `dotnet test --filter ~GameStateTests` проходит; `.omo/evidence/task-3-text-quest-engine.txt`. failure -> `ValueComparer.Equals` вернёт `false` для состояний, отличающихся только порядком `Visited`; `RemoveItem` отсутствующего id — документированный no-op (assert состояние не изменилось).
   Commit: Y | feat(core): иммутабельный GameState + структурный value comparer
 
-- [ ] 4. Evaluator условий + сайд-эффектов (чистые функции над GameState)
+- [x] 4. Evaluator условий + сайд-эффектов (чистые функции над GameState)
   What to do / Must NOT do: В `src/TextQuestEngine/Stories/Evaluator/` добавить `IConditionEvaluator` + `ConditionEvaluator` (чистый `bool Evaluate(Condition, GameState)`) и `ISideEffectApplier` + `SideEffectApplier` (чистый `GameState Apply(SideEffect, GameState)`). Pattern-match через union'ы (switch expressions, exhaustive); неизвестный член -> `ArgumentOutOfRangeException`. КОНТРАКТЫ: `FlagIsSet` читает `Flags` с отсутствующим ключом -> `false` (без throw). `VarEq/VarGt/VarLt` читают `Vars` с отсутствующим ключом -> бросают `KeyNotFoundException` (числовые переменные никогда не дефолтятся молча). `HasItem` через `Inventory.Contains`. `SetFlag/ClearFlag` set/clear (clear = удалить ключ — выбрать «remove key» и задокументировать). `IncVar` на отсутствующей переменной -> `KeyNotFoundException`. `Goto` меняет `CurrentNodeId`. `AddItem` (без дублей), `RemoveItem` (no-op если отсутствует). Без I/O, без рендеринга, без мутации входного состояния.
   Parallelization: Волна 2 | Blocked by: T2,T3 | Blocks: T7
   References: Stories/Model (T2); Core/GameState (T3).
