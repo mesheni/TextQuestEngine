@@ -1,0 +1,7 @@
+﻿{
+  "currentNodeId": "hall",
+  "visited": ["start", "hall", "trap", "cellar"],
+  "flags": {},
+  "vars": { "fear": 0 },
+  "inventory": ["lantern"]
+}

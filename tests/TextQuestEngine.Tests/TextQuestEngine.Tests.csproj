@@ -29,4 +29,9 @@
              Link="stories\TheLantern\story.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Golden-снимки как embedded-ресурсы (T14): независимые ожидаемые состояния для replay. -->
+    <EmbeddedResource Include="Expected\golden_*.json" />
+  </ItemGroup>
+
 </Project>

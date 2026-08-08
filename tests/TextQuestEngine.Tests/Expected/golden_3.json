@@ -1,0 +1,7 @@
+﻿{
+  "currentNodeId": "cellar",
+  "visited": ["start", "hall", "trap", "cellar"],
+  "flags": { "lit_lantern": true },
+  "vars": { "fear": 0 },
+  "inventory": ["lantern"]
+}

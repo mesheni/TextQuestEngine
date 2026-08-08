@@ -12,6 +12,7 @@
           "label": "Взять фонарь и зажечь",
           "target": "hall",
           "effects": [
+            { "$type": "setVar", "var": "fear", "value": 0 },
             { "$type": "addItem", "item": "lantern" },
             { "$type": "setFlag", "flag": "lit_lantern", "value": true }
           ]
@@ -20,6 +21,7 @@
           "label": "Идти в темноту без фонаря",
           "target": "dark_hall",
           "effects": [
+            { "$type": "setVar", "var": "fear", "value": 0 },
             { "$type": "incVar", "var": "fear", "delta": 2 }
           ]
         }

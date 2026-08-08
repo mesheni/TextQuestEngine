@@ -1,0 +1,7 @@
+{
+  "currentNodeId": "ending_lost",
+  "visited": ["start", "hall", "trap", "cellar", "ending_lost"],
+  "flags": { "lit_lantern": true, "ending": true },
+  "vars": { "fear": 2 },
+  "inventory": ["lantern"]
+}
