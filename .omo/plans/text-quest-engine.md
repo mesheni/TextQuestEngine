@@ -227,7 +227,7 @@
   QA scenarios: happy -> `dotnet test --filter ~GoldenReplayTests` проходит; `.omo/evidence/task-14-text-quest-engine.txt`. failure -> мутировать ожидаемый golden-снимок (перевернуть `Flags.lit_lantern`) -> `Assert.Equal` падает через `GameState.ValueComparer` и сообщение называет отличающийся член.
   Commit: Y | test(integration): golden-state replay + save/resume
 
-- [ ] 15. Финальный `dotnet build` + `dotnet test` чисто + README
+- [x] 15. Финальный `dotnet build` + `dotnet test` чисто + README
   What to do / Must NOT do: Из корня репо `dotnet build TextQuestEngine.sln -c Release` и `dotnet test --nologo` — оба выходят 0. Добавить `README.md` в корень с: обзором в один абзац, инструкциями `dotnet run --project src/TextQuestEngine [--story <path>]`, короткой докой v1-схемы story.json (node/choice/condition/effect-формы — переиспользуйте пример из T5), расположением файлов сохранений (`stories/.saves/<storyId>/<slot>.json`), как добавить новую историю. Добавить парсинг аргументов в `Program.cs`: `--story <path>` (дефолт: `stories/TheLantern/story.json` рядом с exe), `--saves-dir <path>` (дефолт: `Path.Combine(AppContext.BaseDirectory, "stories", ".saves")`), `--no-typewriter` (ставит `TypewriterMsPerChar=0`). `.gitignore` уже добавлен в T1. НЕ добавлять CI YAML. НЕ добавлять LICENSE, если не попросят.
   Parallelization: Волна 4 | Blocked by: T14 | Blocks: F1-F4
   References: Все предыдущие todo; Open assumption A7 (layout).
