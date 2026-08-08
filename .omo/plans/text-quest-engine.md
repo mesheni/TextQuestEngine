@@ -205,7 +205,7 @@
   QA scenarios: happy -> `dotnet test --filter ~CommandParserTests` проходит; `.omo/evidence/task-12-text-quest-engine.txt`. failure -> `"load"` без слота -> `UnknownCommand` с текстом "load" и подсказка `load <slot>`.
   Commit: Y | feat(input): глагольный парсер + help
 
-- [ ] 13. Демо-история «Фонарь» (story.json ~12-15 узлов), упражняющая все функции
+- [x] 13. Демо-история «Фонарь» (story.json ~12-15 узлов), упражняющая все функции
   What to do / Must NOT do: Авторизовать `stories/TheLantern/story.json` в v1-формате (форма T5 + дискриминатор). Условия/сайд-эффекты для упражнения: `SetFlag`/`ClearFlag`/`FlagIsSet`, `IncVar`/`VarGt`/`VarLt`, `AddItem`/`RemoveItem`/`HasItem`, `Goto`. Ветвление с ≥3 концовками (`ending_escape`, `ending_lost`, `ending_devoured`). Инвентарь `lantern` + `old_key`; узел, гейтовый `HasItem("old_key")`, узел, гейтовый `FlagIsSet("lit_lantern")`. Переменная `fear` инкрементится на определённых выборах. Всего ~12-15 узлов, терминальные с пустыми `choices`. ТАКЖЕ добавить в ОБА `src/TextQuestEngine/TextQuestEngine.csproj` И `tests/TextQuestEngine.Tests/TextQuestEngine.Tests.csproj` (ПРИМЕЧАНИЕ: `<Content>` — не `<None>` — с `Link=` — не `LinkBase=` — потому что `CopyToOutputDirectory` уважает `Link` для output-относительного пути, а `LinkBase` влияет только на дерево Visual Studio и копировал бы в КОРЕНЬ вывода):
 ```xml
 <Content Include="../../stories/TheLantern/story.json"

@@ -1,0 +1,208 @@
+{
+  "id": "the-lantern",
+  "title": "Фонарь",
+  "author": "TextQuestEngine Demo",
+  "startNodeId": "start",
+  "nodes": {
+    "start": {
+      "title": "Пробуждение",
+      "body": "Ты просыпаешься в холодной каменной комнате. На столе лежит старый [bold]фонарь[/] — он не зажжён. В углу тяжелая железная дверь с замочной скважиной. Из темноты коридора доносится скрежет.",
+      "choices": [
+        {
+          "label": "Взять фонарь и зажечь",
+          "target": "hall",
+          "effects": [
+            { "$type": "addItem", "item": "lantern" },
+            { "$type": "setFlag", "flag": "lit_lantern", "value": true }
+          ]
+        },
+        {
+          "label": "Идти в темноту без фонаря",
+          "target": "dark_hall",
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 2 }
+          ]
+        }
+      ]
+    },
+    "dark_hall": {
+      "title": "Тёмный коридор",
+      "body": "Ступая на ощупь, ты идёшь вдоль холодной стены. [italic]Что-то дышит впереди[/]. Страх сжимает сердце.",
+      "choices": [
+        {
+          "label": "Вернуться за фонарём",
+          "target": "start",
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 1 }
+          ]
+        },
+        {
+          "label": "Идти на шёпот",
+          "target": "whispers",
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 2 }
+          ]
+        },
+        {
+          "label": "Прямо в темноту",
+          "target": "devourer",
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 1 }
+          ]
+        }
+      ]
+    },
+    "whispers": {
+      "title": "Шёпоты",
+      "body": "Голоса шепчут твоё имя из всех щелей. Они обещают, что дальше будет хуже.",
+      "choices": [
+        {
+          "label": "Прислушаться",
+          "target": "hall",
+          "condition": { "$type": "varLt", "var": "fear", "value": 3 }
+        },
+        {
+          "label": "Паника",
+          "target": "ending_lost",
+          "condition": { "$type": "varGt", "var": "fear", "value": 2 },
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 1 },
+            { "$type": "setFlag", "flag": "ending", "value": true }
+          ]
+        },
+        {
+          "label": "Зажать уши и бежать",
+          "target": "dark_hall",
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 1 }
+          ]
+        }
+      ]
+    },
+    "devourer": {
+      "title": "Пожиратель",
+      "body": "Огромная тварь заслоняет проход. Её глаза горят в темноте, и она медленно приближается.",
+      "choices": [
+        {
+          "label": "Убежать",
+          "target": "dark_hall",
+          "condition": { "$type": "varLt", "var": "fear", "value": 4 },
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 1 }
+          ]
+        },
+        {
+          "label": "Сдаться",
+          "target": "ending_devoured",
+          "effects": [
+            { "$type": "setFlag", "flag": "ending", "value": true }
+          ]
+        }
+      ]
+    },
+    "hall": {
+      "title": "Зал с колоннами",
+      "body": "Свет фонаря вырывает из тьмы ряды колонн. В центре стоит статуя с глазами из янтаря. В дальнем конце — железная дверь с замочной скважиной.",
+      "choices": [
+        {
+          "label": "Осмотреть статую",
+          "target": "statue",
+          "condition": { "$type": "flagIsSet", "flag": "lit_lantern" }
+        },
+        {
+          "label": "Толкнуть статую",
+          "target": "trap",
+          "effects": [
+            { "$type": "goto", "targetNodeId": "trap" }
+          ]
+        },
+        {
+          "label": "Идти к железной двери",
+          "target": "iron_door"
+        }
+      ]
+    },
+    "statue": {
+      "title": "Статуя",
+      "body": "В приоткрытом каменном рту статуи лежит ржавый ключ. Глаза из янтаря будто следят за тобой.",
+      "choices": [
+        {
+          "label": "Взять ключ",
+          "target": "hall",
+          "effects": [
+            { "$type": "addItem", "item": "old_key" }
+          ]
+        },
+        {
+          "label": "Уйти",
+          "target": "hall"
+        }
+      ]
+    },
+    "iron_door": {
+      "title": "Железная дверь",
+      "body": "Замок на двери старый, но крепкий. Ключ бы подошёл — если он у тебя есть.",
+      "choices": [
+        {
+          "label": "Открыть дверь ключом",
+          "target": "ending_escape",
+          "condition": { "$type": "hasItem", "item": "old_key" },
+          "effects": [
+            { "$type": "removeItem", "item": "old_key" },
+            { "$type": "setFlag", "flag": "ending", "value": true }
+          ]
+        },
+        {
+          "label": "Вернуться в зал",
+          "target": "hall"
+        }
+      ]
+    },
+    "trap": {
+      "title": "Ловушка",
+      "body": "Пол уходит из-под ног! Ты падаешь в подвал и приземляешься на груду костей.",
+      "choices": [
+        {
+          "label": "Встать и осмотреться",
+          "target": "cellar"
+        }
+      ]
+    },
+    "cellar": {
+      "title": "Подвал",
+      "body": "Подвал залит водой по щиколотку. В дальнем углу чернеет проход. Над головой — дыра, через которую ты упал.",
+      "choices": [
+        {
+          "label": "Пройти через ручей",
+          "target": "hall",
+          "effects": [
+            { "$type": "clearFlag", "flag": "lit_lantern" }
+          ]
+        },
+        {
+          "label": "Пойти вглубь",
+          "target": "ending_lost",
+          "effects": [
+            { "$type": "incVar", "var": "fear", "delta": 2 },
+            { "$type": "setFlag", "flag": "ending", "value": true }
+          ]
+        }
+      ]
+    },
+    "ending_escape": {
+      "title": "Побег",
+      "body": "Замок щёлкает, и тяжёлая дверь открывается. Ночной воздух ударяет в лицо — ты на свободе. [bold]Побег![/]",
+      "choices": []
+    },
+    "ending_lost": {
+      "title": "Потерян во тьме",
+      "body": "Ты идёшь и идёшь, но коридоры повторяются. Огни фонаря давно погасли, и тьма стала домом. [bold]Ты потерян во тьме.[/]",
+      "choices": []
+    },
+    "ending_devoured": {
+      "title": "Пожран",
+      "body": "Тварь смыкает челюсти. Тьма поглощает тебя целиком. [bold]Ты пожран.[/]",
+      "choices": []
+    }
+  }
+}

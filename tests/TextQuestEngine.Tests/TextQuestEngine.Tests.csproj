@@ -22,4 +22,11 @@
     <ProjectReference Include="..\..\src\TextQuestEngine\TextQuestEngine.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Демо-история копируется в тестовый вывод (AppContext.BaseDirectory/stories/TheLantern/story.json). -->
+    <Content Include="../../stories/TheLantern/story.json"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="stories\TheLantern\story.json" />
+  </ItemGroup>
+
 </Project>
