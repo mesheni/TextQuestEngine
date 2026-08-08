@@ -1,0 +1,117 @@
+using Spectre.Console.Testing;
+using TextQuestEngine.Core;
+using TextQuestEngine.Rendering;
+using TextQuestEngine.Stories.Model;
+using Xunit;
+
+namespace TextQuestEngine.Tests.Rendering;
+
+/// <summary>
+/// Тесты функций рендеринга (T10): печатная машинка, NodePanel, markup-проход, region-layout.
+/// </summary>
+public class RenderFeaturesTests
+{
+    private static SpectreConsoleRenderer CreateRenderer(TestConsole console, RendererOptions? options = null)
+        => new(console, options ?? new RendererOptions(TypewriterMsPerChar: 0));
+
+    private static Node Node(string body) => new("n1", "Локация", body, []);
+
+    /// <summary>
+    /// NodePanelAsync с TypewriterMsPerChar=0 пишет полное тело немедленно.
+    /// </summary>
+    [Fact]
+    public async Task NodePanelAsync_TypewriterMsPerCharZero_WritesFullBodyImmediately()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console);
+        var body = "Ты стоишь на перекрёстке. Воет ветер.";
+
+        await renderer.NodePanelAsync(Node(body), GameState.Initial("n1"), default);
+
+        Assert.Contains(body, console.Output, StringComparison.Ordinal);
+        Assert.Contains("Локация", console.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Тело с [bold]boss[/] рендерит стилизованный текст: markup проходит насквозь,
+    /// видимый текст присутствует в выводе.
+    /// </summary>
+    [Fact]
+    public async Task NodePanelAsync_BodyWithBoldMarkup_RendersStyledTextContainingBoss()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console);
+
+        await renderer.NodePanelAsync(Node("Стражник: [bold]boss[/] рядом."), GameState.Initial("n1"), default);
+
+        Assert.Contains("boss", console.Output, StringComparison.Ordinal);
+        Assert.Contains("Стражник:", console.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// LayoutAsync вызывает header/body/footer по порядку.
+    /// </summary>
+    [Fact]
+    public async Task LayoutAsync_InvokesSectionsInOrder()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console);
+        var order = new List<string>();
+
+        await renderer.LayoutAsync(
+            () =>
+            {
+                order.Add("header");
+                return Task.CompletedTask;
+            },
+            () =>
+            {
+                order.Add("body");
+                return Task.CompletedTask;
+            },
+            () =>
+            {
+                order.Add("footer");
+                return Task.CompletedTask;
+            },
+            default);
+
+        Assert.Equal(new[] { "header", "body", "footer" }, order);
+    }
+
+    /// <summary>
+    /// QA failure: TypewriterMsPerChar=0 с отменённым токеном завершается немедленно,
+    /// без await'а Task.Delay; OperationCanceledException наружу не выходит.
+    /// </summary>
+    [Fact]
+    public async Task NodePanelAsync_TypewriterMsPerCharZero_WithCancelledToken_CompletesImmediately()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        // Не должно бросать OperationCanceledException.
+        await renderer.NodePanelAsync(Node("Полный текст узла."), GameState.Initial("n1"), cts.Token);
+
+        Assert.Contains("Полный текст узла.", console.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Отменённый токен при TypewriterMsPerChar>0: задержки отключаются после отмены,
+    /// остаток рендерится мгновенно, OCE глотается внутри эффекта.
+    /// </summary>
+    [Fact]
+    public async Task WriteMarkupAsync_TypewriterActive_WithCancelledToken_RendersRestInstantlyWithoutOce()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console, new RendererOptions(TypewriterMsPerChar: 100));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await renderer.WriteMarkupAsync("abcdef", cts.Token);
+
+        // Первый символ записан до отмены; остаток — мгновенно после отмены; OCE наружу не вышел.
+        Assert.Contains("abcdef", console.Output, StringComparison.Ordinal);
+    }
+}
