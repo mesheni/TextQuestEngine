@@ -189,7 +189,7 @@
   QA scenarios: happy -> `dotnet test --filter ~RenderFeaturesTests` проходит; `.omo/evidence/task-10-text-quest-engine.txt`. failure -> TypewriterMsPerChar=0 с отменённым токеном -> завершается немедленно без await'а `Task.Delay`; assert `OperationCanceledException` не прокидывается (глотается внутри эффекта).
   Commit: Y | feat(rendering): эффект печатной машинки + region-layout + markup-проход
 
-- [ ] 11. ConsoleInput (реализует IInput) + HotkeyMap + ConfirmationPrompt
+- [x] 11. ConsoleInput (реализует IInput) + HotkeyMap + ConfirmationPrompt
   What to do / Must NOT do: В `src/TextQuestEngine/Input/` добавить `class ConsoleInput : IInput` (реализует `IInput` из T7 — НЕ переобъявлять `IInput`). Конструктор: `ConsoleInput(IAnsiConsole console, RendererOptions options)`. `ReadCommand`: напечатать легенду хoткеев (`HotkeyMap`: Q=Quit, I=Inventory, L=Look, S=Save, ?=Help) затем построить `SelectionPrompt<Choice>` из выживших выборов (уже отфильтрованы Engine) с `.PageSize(10)`, вызвать `console.Prompt(prompt)` чтобы получить выбранный `Choice`, вернуть `Choose(index)` где index — позиция в исходном surviving-списке. Для набранного free-text режима: `ReadText(prompt)` -> `console.Prompt(new TextPrompt<string>(prompt))`. Для "выйти без сохранения?" используйте `console.Prompt(new ConfirmationPrompt(prompt))` (инстансный — НЕ статический `AnsiConsole.Confirm`, нетестируемый через `TestConsole`). Menu-first по допущению A4.
   Parallelization: Волна 3 | Blocked by: T9,T7 | Blocks: T12,T14
   References: Spectre.Console `SelectionPrompt<T>`, `TextPrompt<T>`, `ConfirmationPrompt`; `IAnsiConsole.Prompt<T>(IPrompt<T>)`; типы Core (T7 command union + IInput).
