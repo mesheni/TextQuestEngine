@@ -1,10 +1,22 @@
+using System.Text.Json.Serialization;
+
 namespace TextQuestEngine.Stories.Model;
 
 /// <summary>
 /// Базовый тип сайд-эффекта выбора: изменение состояния игры при выборе игрока.
 /// Абстрактный — конкретные эффекты представлены sealed-подтипами.
 /// Применение эффектов реализуется в evaluator'е (отдельная задача), здесь — только модель.
+/// Полиморфная сериализация: дискриминатор <c>$type</c> со строковыми значениями подтипов
+/// (v1-формат story.json, см. StoryLoader).
 /// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+[JsonDerivedType(typeof(SetFlag), "setFlag")]
+[JsonDerivedType(typeof(ClearFlag), "clearFlag")]
+[JsonDerivedType(typeof(SetVar), "setVar")]
+[JsonDerivedType(typeof(IncVar), "incVar")]
+[JsonDerivedType(typeof(AddItem), "addItem")]
+[JsonDerivedType(typeof(RemoveItem), "removeItem")]
+[JsonDerivedType(typeof(Goto), "goto")]
 public abstract record SideEffect;
 
 /// <summary>

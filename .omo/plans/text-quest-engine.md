@@ -121,7 +121,7 @@
   QA scenarios: happy -> `dotnet test --filter ~EvaluatorTests` проходит; `.omo/evidence/task-4-text-quest-engine.txt`. failure -> `IncVar("score",1)` на состоянии без `score` бросает `KeyNotFoundException`.
   Commit: Y | feat(stories): чистый evaluator условий + сайд-эффектов
 
-- [ ] 5. StoryLoader (System.Text.Json) + десериализация StoryDocument + форма story.json v1
+- [x] 5. StoryLoader (System.Text.Json) + десериализация StoryDocument + форма story.json v1
   What to do / Must NOT do: В `src/TextQuestEngine/Stories/Loading/` добавить `StoryLoader` с `StoryDocument Load(string jsonPath)` и `StoryDocument LoadFromJson(string json, string? basePath=null)`. Стабильная v1-форма через `StoryContract` DTO, `JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }`. Union'ы Condition/SideEffect используют полиморфный дискриминатор `$type` (через `[JsonDerivedType]` + `[JsonPolymorphic(TypeDiscriminator = "$type")]` на базе каждого union'а — современный STJ-подход; worker подтверждает, какой дискриминатор STJ открывает в .NET 8, дефолт `$type`). Минимальный v1-пример как референс для тестов загрузчика И демо-истории в T13:
   ```json
   {

@@ -1,10 +1,20 @@
+using System.Text.Json.Serialization;
+
 namespace TextQuestEngine.Stories.Model;
 
 /// <summary>
 /// Базовый тип условия доступности выбора.
 /// Абстрактный — конкретные условия представлены sealed-подтипами.
 /// Оценка условий реализуется в evaluator'е (отдельная задача), здесь — только модель.
+/// Полиморфная сериализация: дискриминатор <c>$type</c> со строковыми значениями подтипов
+/// (v1-формат story.json, см. StoryLoader).
 /// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+[JsonDerivedType(typeof(FlagIsSet), "flagIsSet")]
+[JsonDerivedType(typeof(VarEq), "varEq")]
+[JsonDerivedType(typeof(VarGt), "varGt")]
+[JsonDerivedType(typeof(VarLt), "varLt")]
+[JsonDerivedType(typeof(HasItem), "hasItem")]
 public abstract record Condition;
 
 /// <summary>
