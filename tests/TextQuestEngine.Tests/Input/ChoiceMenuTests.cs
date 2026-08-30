@@ -40,11 +40,11 @@ public class ChoiceMenuTests
         var choose = Assert.IsType<Choose>(command);
         Assert.Equal(1, choose.Index);
 
-        // Легенда хoткеев — до меню.
+        // Легенда plain-режима (правдивая: SelectionPrompt без привязок клавиш) — до меню.
         Assert.True(
-            console.Output.IndexOf("выйти", StringComparison.Ordinal)
+            console.Output.IndexOf("Esc — выход", StringComparison.Ordinal)
             < console.Output.IndexOf("Ваш выбор:", StringComparison.Ordinal),
-            "Легенда хoткеев должна выводиться до меню.");
+            "Легенда управления должна выводиться до меню.");
 
         // Меню показывает только выжившие выборы; отфильтрованного нет.
         Assert.Contains("Светлая тропа", console.Output, StringComparison.Ordinal);

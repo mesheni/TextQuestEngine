@@ -15,14 +15,14 @@ public static class HelpCommand
     {
         ArgumentNullException.ThrowIfNull(renderer);
 
-        await renderer.WriteMarkupAsync("[bold]Глаголы (free-text режим):[/]", ct);
+        await renderer.WriteMarkupAsync("[bold]Глаголы (free-text режим, клавиша F):[/]", ct);
         await renderer.WriteMarkupAsync("  look, l — осмотреться", ct);
         await renderer.WriteMarkupAsync("  inventory, inv, i — инвентарь", ct);
-        await renderer.WriteMarkupAsync("  save [<slot>] — сохранить в слот", ct);
+        await renderer.WriteMarkupAsync("  save [<slot>] — сохранить в слот (без имени — autosave)", ct);
         await renderer.WriteMarkupAsync("  load <slot> — загрузить из слота", ct);
         await renderer.WriteMarkupAsync("  quit, q — выйти", ct);
         await renderer.WriteMarkupAsync("  help, ? — эта справка", ct);
-        await renderer.WriteMarkupAsync("  go <nodeId> — (алиас, зарезервирован)", ct);
+        await renderer.WriteMarkupAsync("  go <nodeId> — (зарезервировано, не работает)", ct);
 
         var legend = string.Join(
             "  ",

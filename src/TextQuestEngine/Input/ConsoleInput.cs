@@ -1,4 +1,3 @@
-using System.Text;
 using Spectre.Console;
 using TextQuestEngine.Core;
 using TextQuestEngine.Stories.Model;
@@ -65,19 +64,12 @@ public sealed class ConsoleInput : IInput
         return _console.Prompt(new TextPrompt<string>(prompt));
     }
 
+    /// <summary>
+    /// Правдивая легенда для plain-режима: SelectionPrompt не поддерживает привязку клавиш
+    /// (Spectre 0.57.2), поэтому хоткеи TUI здесь недоступны — только навигация меню и Esc.
+    /// </summary>
     private void PrintHotkeyLegend()
     {
-        var builder = new StringBuilder();
-        foreach (var (key, action) in HotkeyMap.Legend)
-        {
-            if (builder.Length > 0)
-            {
-                builder.Append("  ");
-            }
-
-            builder.Append($"[bold]{HotkeyMap.KeyToText(key)}[/] {action}");
-        }
-
-        _console.Write(new Markup(builder.ToString()));
+        _console.Write(new Markup("[grey]↑/↓ — перемещение, Enter — выбрать, Esc — выход с подтверждением.[/]\n"));
     }
 }

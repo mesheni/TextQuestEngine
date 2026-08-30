@@ -8,6 +8,9 @@ namespace TextQuestEngine.Core.Saving;
 /// </summary>
 public sealed class SaveManager : ISaveManager
 {
+    /// <summary>Текущая версия схемы снимка.</summary>
+    public const int SchemaVersion = 1;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -36,7 +39,7 @@ public sealed class SaveManager : ISaveManager
     public string Save(GameState state, string slotName)
     {
         ArgumentNullException.ThrowIfNull(state);
-        ArgumentException.ThrowIfNullOrEmpty(slotName);
+        ValidateSlotName(slotName);
 
         var snapshot = new SaveSnapshotV1(
             SchemaVersion: 1,
@@ -48,15 +51,18 @@ public sealed class SaveManager : ISaveManager
         var directory = Path.Combine(_savesRoot, _storyId);
         Directory.CreateDirectory(directory);
 
+        // Атомарная запись: усечённый после краша файл не должен подменять валидный слот.
         var path = Path.Combine(directory, slotName + ".json");
-        File.WriteAllText(path, JsonSerializer.Serialize(snapshot, Options));
+        var tempPath = path + ".tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(snapshot, Options));
+        File.Move(tempPath, path, overwrite: true);
         return path;
     }
 
     /// <inheritdoc/>
     public GameState? Load(string slotName)
     {
-        ArgumentException.ThrowIfNullOrEmpty(slotName);
+        ValidateSlotName(slotName);
 
         var path = Path.Combine(_savesRoot, _storyId, slotName + ".json");
         if (!File.Exists(path))
@@ -67,10 +73,21 @@ public sealed class SaveManager : ISaveManager
         var snapshot = JsonSerializer.Deserialize<SaveSnapshotV1>(File.ReadAllText(path), Options)
             ?? throw new InvalidOperationException($"Файл слота '{slotName}' пуст или повреждён.");
 
+        if (snapshot.SchemaVersion != SchemaVersion)
+        {
+            throw new InvalidOperationException(
+                $"Слот '{slotName}' использует схему v{snapshot.SchemaVersion}, ожидалась v{SchemaVersion}.");
+        }
+
         if (!string.Equals(snapshot.StoryId, _storyId, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
                 $"Слот '{slotName}' принадлежит другой истории (storyId '{snapshot.StoryId}', ожидался '{_storyId}').");
+        }
+
+        if (snapshot.State is null)
+        {
+            throw new InvalidOperationException($"Файл слота '{slotName}' повреждён: отсутствует состояние.");
         }
 
         return snapshot.State;
@@ -94,12 +111,28 @@ public sealed class SaveManager : ISaveManager
     /// <inheritdoc/>
     public void Delete(string slotName)
     {
-        ArgumentException.ThrowIfNullOrEmpty(slotName);
+        ValidateSlotName(slotName);
 
         var path = Path.Combine(_savesRoot, _storyId, slotName + ".json");
         if (File.Exists(path))
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// Имя слота становится именем файла: запрет разделителей путей, «..» и прочих
+    /// недопустимых для имен файлов символов — иначе слот мог бы выйти за директорию истории.
+    /// </summary>
+    private static void ValidateSlotName(string slotName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(slotName);
+
+        if (string.IsNullOrWhiteSpace(slotName)
+            || slotName.Contains("..", StringComparison.Ordinal)
+            || slotName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new ArgumentException($"Недопустимое имя слота '{slotName}'.");
         }
     }
 }

@@ -94,18 +94,20 @@ public class CommandParserTests
     }
 
     /// <summary>
-    /// QA failure: "load" без слота -> UnknownCommand с текстом "load" и подсказка "load <slot>".
+    /// "load" без слота: IgnoredCommand (подсказка уже сказала игроку всё нужное —
+    /// второе «Неизвестная команда» поверх подсказки было бы шумом) + подсказка "load <slot>".
     /// </summary>
     [Fact]
-    public async Task ParseAsync_LoadWithoutSlot_ReturnsUnknownCommandAndRendersHint()
+    public async Task ParseAsync_LoadWithoutSlot_ReturnsIgnoredCommandAndRendersHint()
     {
         var parser = CreateParser(out var renderer);
 
         var command = await parser.ParseAsync("load", default);
 
-        var unknown = Assert.IsType<UnknownCommand>(command);
-        Assert.Equal("load", unknown.Text);
+        Assert.IsType<IgnoredCommand>(command);
         Assert.Contains("MARKUP:Подсказка: load <slot>", renderer.Log);
+        // Дубля «Неизвестная команда: load» больше нет — только подсказка.
+        Assert.DoesNotContain(renderer.Log, entry => entry.Contains("Неизвестная команда"));
     }
 
     /// <summary>Простой записывающий рендерер для тестов парсера.</summary>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TextQuestEngine.Input;
 using TextQuestEngine.Stories.Evaluator;
 using TextQuestEngine.Stories.Model;
@@ -66,9 +67,20 @@ public sealed class Engine : IEngine
             await _renderer.NodePanelAsync(node, State, _ct);
 
             // Выжившие выборы: условие либо отсутствует, либо выполнено против текущего состояния.
-            var surviving = node.Choices
-                .Where(choice => choice.Condition is null || _conditionEvaluator.Evaluate(choice.Condition, State))
-                .ToList();
+            // KeyNotFoundException — необъявленная переменная в условии (строгий контракт evaluator'а):
+            // это авторская ошибка истории, а не краш процесса.
+            List<Choice> surviving;
+            try
+            {
+                surviving = node.Choices
+                    .Where(choice => choice.Condition is null || _conditionEvaluator.Evaluate(choice.Condition, State))
+                    .ToList();
+            }
+            catch (KeyNotFoundException ex)
+            {
+                await _renderer.WriteMarkupAsync($"Ошибка истории: {MarkupSanitizer.Escape(ex.Message)}", _ct);
+                return EngineResult.Error;
+            }
 
             if (surviving.Count == 0)
             {
@@ -80,7 +92,17 @@ public sealed class Engine : IEngine
             switch (command)
             {
                 case Choose choose when IsValidIndex(choose, surviving.Count):
-                    State = ApplyChoice(surviving[choose.Index], State);
+                    try
+                    {
+                        State = ApplyChoice(surviving[choose.Index], State);
+                    }
+                    catch (KeyNotFoundException ex)
+                    {
+                        // IncVar по необъявленной переменной в эффектах выбора.
+                        await _renderer.WriteMarkupAsync($"Ошибка истории: {MarkupSanitizer.Escape(ex.Message)}", _ct);
+                        return EngineResult.Error;
+                    }
+
                     break;
 
                 case Choose:
@@ -105,7 +127,8 @@ public sealed class Engine : IEngine
                     break;
 
                 case Look:
-                    await _renderer.NodePanelAsync(node, State, _ct);
+                    // Осмотреться: цикл перерисует панель узла на следующей итерации сам —
+                    // явного повторного рендера не требуется (иначе панель задваивается).
                     break;
 
                 case Help:
@@ -117,7 +140,7 @@ public sealed class Engine : IEngine
                     return EngineResult.Quit;
 
                 case UnknownCommand unknown:
-                    await _renderer.WriteMarkupAsync($"Неизвестная команда: {unknown.Text}", _ct);
+                    await _renderer.WriteMarkupAsync($"Неизвестная команда: {MarkupSanitizer.Escape(unknown.Text)}", _ct);
                     break;
 
                 case IgnoredCommand:
@@ -141,7 +164,13 @@ public sealed class Engine : IEngine
             state = _sideEffectApplier.Apply(effect, state);
         }
 
-        return state.MarkVisited(choice.TargetNodeId).Goto(choice.TargetNodeId);
+        // Goto-эффект перенаправляет игрока, игнорируя целевой узел выбора (контракт v1):
+        // узел приземления — последний Goto эффекта, либо TargetNodeId. Отмечается посещённым
+        // именно узел приземления, а не формальная цель выбора.
+        var landedNodeId = choice.SideEffects.OfType<Goto>().LastOrDefault()?.TargetNodeId
+            ?? choice.TargetNodeId;
+
+        return state.Goto(landedNodeId).MarkVisited(landedNodeId);
     }
 
     private async Task HandleSaveAsync(Save save)
@@ -153,8 +182,23 @@ public sealed class Engine : IEngine
         }
 
         var slotName = save.SlotName ?? AutosaveSlot;
-        var savedTo = _saveManager.Save(State, slotName);
-        await _renderer.WriteMarkupAsync($"Сохранено: {savedTo}", _ct);
+        try
+        {
+            _ = _saveManager.Save(State, slotName);
+        }
+        catch (ArgumentException)
+        {
+            await _renderer.WriteMarkupAsync($"Недопустимое имя слота: {MarkupSanitizer.Escape(slotName)}", _ct);
+            return;
+        }
+        catch (IOException)
+        {
+            await _renderer.WriteMarkupAsync("Не удалось записать файл сохранения.", _ct);
+            return;
+        }
+
+        // Имя слота вместо абсолютного пути: путь в build-выводе — шум и утечка внутренностей.
+        await _renderer.WriteMarkupAsync($"Сохранено: слот '{MarkupSanitizer.Escape(slotName)}'.", _ct);
     }
 
     private async Task HandleLoadAsync(Load load)
@@ -174,7 +218,21 @@ public sealed class Engine : IEngine
         {
             // SaveManager (T8) бросает FileNotFoundException для несуществующего слота —
             // цикл продолжается, игрок остаётся в текущем состоянии.
-            await _renderer.WriteMarkupAsync($"Слот '{load.SlotName}' не найден.", _ct);
+            await _renderer.WriteMarkupAsync($"Слот '{MarkupSanitizer.Escape(load.SlotName)}' не найден.", _ct);
+            return;
+        }
+        catch (ArgumentException)
+        {
+            await _renderer.WriteMarkupAsync($"Недопустимое имя слота: {MarkupSanitizer.Escape(load.SlotName)}", _ct);
+            return;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException)
+        {
+            // Битый JSON, чужой storyId, несовместимая версия схемы, усечённая запись —
+            // повреждённый слот не должен ронять процесс.
+            await _renderer.WriteMarkupAsync(
+                $"Слот '{MarkupSanitizer.Escape(load.SlotName)}' повреждён или несовместим: {MarkupSanitizer.Escape(ex.Message)}",
+                _ct);
             return;
         }
 

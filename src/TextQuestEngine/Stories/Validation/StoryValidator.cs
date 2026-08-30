@@ -24,6 +24,15 @@ public sealed class StoryValidator
 
         var errors = new List<ValidationError>();
 
+        // Стартовый узел — единственная точка входа: его отсутствие гарантирует ошибку рантайма.
+        if (!story.Nodes.ContainsKey(story.StartNodeId))
+        {
+            errors.Add(new ValidationError(
+                ValidationErrorLevel.Error,
+                $"Стартовый узел '{story.StartNodeId}' отсутствует в nodes истории.",
+                story.StartNodeId));
+        }
+
         // Проход 1: собрать «написанные» имена (флаги/переменные/предметы) и узлы, помеченные как концовки.
         var writtenFlags = new HashSet<string>(StringComparer.Ordinal);
         var writtenVars = new HashSet<string>(StringComparer.Ordinal);
@@ -42,7 +51,9 @@ public sealed class StoryValidator
                             writtenFlags.Add(set.Flag);
                             if (string.Equals(set.Flag, EndingFlagName, StringComparison.Ordinal) && set.Value)
                             {
-                                endingMarkedNodes.Add(choice.TargetNodeId);
+                                // Пометка концовки атрибутируется узлу ПРИЗЕМЛЕНИЯ
+                                // (Goto-эффект игнорирует целевой узел выбора — как в Engine).
+                                endingMarkedNodes.Add(ResolveLandedNodeId(choice));
                             }
 
                             break;
@@ -67,10 +78,23 @@ public sealed class StoryValidator
         }
 
         // Проход 2: проверки по узлам.
+        // Пустые label не проверяем: guard конструктора Choice режет их ещё на загрузке
+        // (ArgumentException ловится в Program как ошибка загрузки истории).
         foreach (var (nodeId, node) in story.Nodes)
         {
+            var seenLabels = new HashSet<string>(StringComparer.Ordinal);
             foreach (var choice in node.Choices)
             {
+                if (!seenLabels.Add(choice.Label))
+                {
+                    errors.Add(new ValidationError(
+                        ValidationErrorLevel.Warning,
+                        $"Выбор '{choice.Label}' в узле '{nodeId}' дублируется: одинаково подписанные варианты неразличимы для игрока.",
+                        nodeId,
+                        choice.Label,
+                        WarningLevel.DuplicateChoiceLabel));
+                }
+
                 if (!story.Nodes.ContainsKey(choice.TargetNodeId))
                 {
                     errors.Add(new ValidationError(
@@ -112,6 +136,13 @@ public sealed class StoryValidator
 
         return new ValidationReport(errors);
     }
+
+    /// <summary>
+    /// Узел приземления выбора: последний Goto-эффект перекрывает целевой узел выбора —
+    /// семантика должна совпадать с <c>Engine.ApplyChoice</c>.
+    /// </summary>
+    private static string ResolveLandedNodeId(Choice choice)
+        => choice.SideEffects.OfType<Goto>().LastOrDefault()?.TargetNodeId ?? choice.TargetNodeId;
 
     /// <summary>
     /// Best-effort проверка условия: если имя флага/переменной/предмета нигде в истории не «пишется»

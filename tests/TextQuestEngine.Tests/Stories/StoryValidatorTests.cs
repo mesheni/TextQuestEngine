@@ -38,7 +38,9 @@ public class StoryValidatorTests
     }
 
     /// <summary>
-    /// Сайд-эффект Goto с висячим таргетом даёт ошибку.
+    /// Сайд-эффект Goto с висячим таргетом даёт ошибку. Пометка ending атрибутируется
+    /// узлу приземления (несуществующему «missing»), поэтому реальный target n2 получает
+    /// ожидаемое предупреждение MissingEndingFlag — assert только на уровне Error.
     /// </summary>
     [Fact]
     public void Validate_DanglingGotoTarget_ReportsError()
@@ -50,8 +52,7 @@ public class StoryValidatorTests
 
         var report = _validator.Validate(story);
 
-        var error = Assert.Single(report.Errors);
-        Assert.Equal(ValidationErrorLevel.Error, error.Level);
+        var error = Assert.Single(report.Errors, e => e.Level == ValidationErrorLevel.Error);
         Assert.Contains("missing", error.Message, StringComparison.Ordinal);
     }
 
@@ -126,5 +127,75 @@ public class StoryValidatorTests
             report.Warnings,
             warning => warning.Warning == WarningLevel.UnknownConditionReference
                        && warning.Message.Contains("lit", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// QA: отсутствующий стартовый узел — ошибка (раньше проходил валидацию молча
+    /// и падал только в рантайме движка).
+    /// </summary>
+    [Fact]
+    public void Validate_MissingStartNode_ReportsError()
+    {
+        var story = new StoryDocument(
+            Guid.NewGuid(),
+            "Test",
+            "test",
+            "missing",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["n1"] = new Node("n1", "Start", "Body", []),
+            });
+
+        var report = _validator.Validate(story);
+
+        Assert.True(report.HasErrors);
+        Assert.Contains(
+            report.Errors,
+            error => error.Level == ValidationErrorLevel.Error
+                     && error.Message.Contains("missing", StringComparison.Ordinal)
+                     && error.Message.Contains("стартовый", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Дублирующиеся label в одном узле — предупреждение DuplicateChoiceLabel.
+    /// </summary>
+    [Fact]
+    public void Validate_DuplicateChoiceLabels_ReportsWarning()
+    {
+        var story = Story(
+            ("n1", new Node("n1", "Start", "Body",
+            [
+                new Choice("Ждать", "n2", null, []),
+                new Choice("Ждать", "n1", null, []),
+            ])),
+            ("n2", new Node("n2", "End", "Body", [])));
+
+        var report = _validator.Validate(story);
+
+        Assert.False(report.HasErrors);
+        Assert.Contains(
+            report.Warnings,
+            warning => warning.Warning == WarningLevel.DuplicateChoiceLabel
+                       && warning.Message.Contains("Ждать", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Пометка ending атрибутируется узлу ПРИЗЕМЛЕНИЯ с учётом Goto-редиректа:
+    /// концовка — goto-узел n3, а не формальная цель выбора n2 (симметрично Engine.ApplyChoice).
+    /// Раньше n2 получал пометку, а реальная концовка n3 — ложное предупреждение.
+    /// </summary>
+    [Fact]
+    public void Validate_EndingFlagWithGoto_AttributesLandedNode()
+    {
+        var story = Story(
+            ("n1", new Node("n1", "Start", "Body",
+                [new Choice("Бежать", "n2", null, [new Goto("n3"), new SetFlag("ending", true)])])),
+            ("n2", new Node("n2", "Decoy", "Body", [new Choice("Назад", "n1", null, [])])),
+            ("n3", new Node("n3", "End", "Body", [])));
+
+        var report = _validator.Validate(story);
+
+        Assert.False(report.HasErrors);
+        Assert.Empty(report.Warnings);
     }
 }

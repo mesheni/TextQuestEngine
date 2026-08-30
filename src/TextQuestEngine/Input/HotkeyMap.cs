@@ -1,27 +1,31 @@
 namespace TextQuestEngine.Input;
 
 /// <summary>
-/// Карта хoткеев (легенда для игрока). ПРИМЕЧАНИЕ (факт Spectre.Console 0.57.2):
-/// <c>SelectionPrompt&lt;T&gt;</c> не поддерживает привязку клавиш (KeyBindings отсутствует),
-/// поэтому клавиши используются как информационная легенда; фактический выход из меню — Escape,
-/// а системные команды достижимы через free-text парсер (T12).
+/// Карта хоткеев TUI (TuiInput): клавиши ДЕЙСТВИТЕЛЬНО привязаны в собственном цикле ввода.
+/// Для menu-first ConsoleInput (--plain) хоткеев нет — там только стрелки/Enter/Esc
+/// SelectionPrompt'а, поэтому эта легенда там не печатается.
 /// </summary>
 public static class HotkeyMap
 {
     /// <summary>Легенда: клавиша → действие.</summary>
     public static IReadOnlyList<(ConsoleKey Key, string Action)> Legend { get; } =
     [
-        (ConsoleKey.Q, "выйти"),
-        (ConsoleKey.I, "инвентарь"),
-        (ConsoleKey.L, "осмотреться"),
+        (ConsoleKey.UpArrow, "предыдущий выбор"),
+        (ConsoleKey.DownArrow, "следующий выбор"),
         (ConsoleKey.S, "сохранить"),
-        (ConsoleKey.Oem2, "помощь"),
+        (ConsoleKey.L, "загрузить"),
+        (ConsoleKey.I, "инвентарь"),
+        (ConsoleKey.H, "помощь"),
+        (ConsoleKey.F, "ввод команды"),
+        (ConsoleKey.Q, "выйти"),
     ];
 
     /// <summary>Текстовое представление клавиши для легенды.</summary>
     public static string KeyToText(ConsoleKey key)
         => key switch
         {
+            ConsoleKey.UpArrow => "↑",
+            ConsoleKey.DownArrow => "↓",
             ConsoleKey.Oem2 => "?",
             _ => key.ToString(),
         };

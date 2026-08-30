@@ -18,6 +18,9 @@ public enum WarningLevel
 
     /// <summary>Условие выбора ссылается на флаг/переменную/предмет, который нигде в истории не устанавливается (best-effort).</summary>
     UnknownConditionReference,
+
+    /// <summary>В узле есть несколько выборов с одинаковым label — они неразличимы для игрока.</summary>
+    DuplicateChoiceLabel,
 }
 
 /// <summary>Одна ошибка или предупреждение валидации.</summary>

@@ -42,19 +42,21 @@ public sealed class CommandParser
             "inventory" or "inv" or "i" => new Inventory(),
             "save" => new Save(rest.Length == 0 ? null : rest),
             "load" when rest.Length > 0 => new Load(rest),
-            "load" => await HintAsync("load <slot>", "load", ct),
+            // Голые "load"/"go": подсказка по форме уже говорит игроку всё нужное —
+            // второе «Неизвестная команда» поверх подсказки было бы шумом (IgnoredCommand = no-op).
+            "load" => await HintAsync("load <slot>", ct),
             "quit" or "q" => new Quit(),
             "help" or "?" => new Help(),
-            "go" when rest.Length == 0 => await HintAsync("go <nodeId>", "go", ct),
+            "go" when rest.Length == 0 => await HintAsync("go <nodeId>", ct),
             // "go <nodeId>" (алиас): Go-команды в union нет (T7 фиксирован) —
             // форма распознаётся, но маппится в UnknownCommand (зарезервировано на будущее).
             _ => new UnknownCommand(trimmed),
         };
     }
 
-    private async Task<Command> HintAsync(string hint, string text, CancellationToken ct)
+    private async Task<Command> HintAsync(string hint, CancellationToken ct)
     {
         await _renderer.WriteMarkupAsync($"Подсказка: {hint}", ct);
-        return new UnknownCommand(text);
+        return new IgnoredCommand();
     }
 }

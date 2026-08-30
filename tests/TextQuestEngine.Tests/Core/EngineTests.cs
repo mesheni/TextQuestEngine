@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TextQuestEngine.Core;
 using TextQuestEngine.Stories.Model;
 using Xunit;
@@ -139,6 +140,157 @@ public class EngineTests
         Assert.Contains("MARKUP:Слот 'nonexistent' не найден.", renderer.Log);
     }
 
+    /// <summary>
+    /// Goto-эффект перекрывает целевой узел выбора: игрок приземляется в goto-узел,
+    /// именно он помечается посещённым (раньше .Goto(TargetNodeId) затирал редирект,
+    /// а MarkVisited помечал формальную цель выбора).
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_GotoEffectRedirectsToGotoNode_AndMarksLandedNodeVisited()
+    {
+        var story = new StoryDocument(
+            Guid.NewGuid(),
+            "Test",
+            "test",
+            "n1",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["n1"] = new Node("n1", "Start", "Body",
+                    [new Choice("Прыгнуть в дыру", "n2", null, [new Goto("n3")])]),
+                ["n2"] = new Node("n2", "Decoy", "Мимо.", []),
+                ["n3"] = new Node("n3", "Land", "Приземление.", []),
+            });
+
+        var engine = new Engine(
+            story,
+            new RecordingRenderer(),
+            new ScriptedInput(new Choose(0)),
+            saveManager: null,
+            new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Finished, result);
+        Assert.Equal("n3", engine.State.CurrentNodeId);
+        Assert.Contains("n3", engine.State.Visited);
+        Assert.DoesNotContain("n2", engine.State.Visited);
+    }
+
+    /// <summary>
+    /// Загрузка повреждённого слота (JsonException): движок перехватывает, цикл продолжается.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_LoadCorruptSlot_ShowsMessageAndContinues()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new Engine(
+            TwoNodeStory(),
+            renderer,
+            new ScriptedInput(new Load("corrupt"), new Quit()),
+            new StubSaveManager(_ => throw new JsonException("Unexpected character")),
+            new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Quit, result);
+        Assert.Contains(renderer.Log, entry => entry.StartsWith("MARKUP:Слот 'corrupt' повреждён", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Загрузка слота чужой истории (InvalidOperationException): перехват, цикл продолжается.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_LoadForeignStorySlot_ShowsMessageAndContinues()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new Engine(
+            TwoNodeStory(),
+            renderer,
+            new ScriptedInput(new Load("foreign"), new Quit()),
+            new StubSaveManager(_ => throw new InvalidOperationException("другой истории")),
+            new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Quit, result);
+        Assert.Contains(renderer.Log, entry => entry.StartsWith("MARKUP:Слот 'foreign' повреждён", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Сохранение с недопустимым именем слота (ArgumentException): сообщение, цикл продолжается.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_SaveInvalidSlot_ShowsMessageAndContinues()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new Engine(
+            TwoNodeStory(),
+            renderer,
+            new ScriptedInput(new Save("../escape"), new Quit()),
+            new StubSaveManager(_ => null, slotName => throw new ArgumentException("Недопустимое имя слота.")),
+            new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Quit, result);
+        Assert.Contains("MARKUP:Недопустимое имя слота: ../escape", renderer.Log);
+    }
+
+    /// <summary>
+    /// Условие по необъявленной переменной (строгий контракт evaluator'а): KeyNotFoundException
+    /// превращается в Error с сообщением, а не в краш процесса.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_ConditionOnMissingVar_ReturnsErrorWithMessage()
+    {
+        var story = new StoryDocument(
+            Guid.NewGuid(),
+            "Test",
+            "test",
+            "n1",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["n1"] = new Node("n1", "Start", "Body",
+                    [new Choice("Идти", "n2", new VarGt("fear", 1), [])]),
+                ["n2"] = new Node("n2", "End", "Body", []),
+            });
+
+        var renderer = new RecordingRenderer();
+        var engine = new Engine(story, renderer, new ScriptedInput(), saveManager: null, new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Error, result);
+        Assert.Contains(renderer.Log, entry => entry.StartsWith("MARKUP:Ошибка истории:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// IncVar-эффект по необъявленной переменной: Error с сообщением вместо краша.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_IncVarEffectOnMissingVar_ReturnsErrorWithMessage()
+    {
+        var story = new StoryDocument(
+            Guid.NewGuid(),
+            "Test",
+            "test",
+            "n1",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["n1"] = new Node("n1", "Start", "Body",
+                    [new Choice("Дрогнуть", "n2", null, [new IncVar("fear", 1)])]),
+                ["n2"] = new Node("n2", "End", "Body", []),
+            });
+
+        var renderer = new RecordingRenderer();
+        var engine = new Engine(story, renderer, new ScriptedInput(new Choose(0)), saveManager: null, new RendererOptions());
+
+        var result = await engine.RunAsync();
+
+        Assert.Equal(EngineResult.Error, result);
+        Assert.Contains(renderer.Log, entry => entry.StartsWith("MARKUP:Ошибка истории:", StringComparison.Ordinal));
+    }
+
     // --- Фейки ---
 
     /// <summary>Записывающий рендерер: каждый вызов добавляет маркер в Log.</summary>
@@ -206,5 +358,32 @@ public class EngineTests
         public IReadOnlyList<string> ListSlots() => throw new NotSupportedException();
 
         public void Delete(string slotName) => throw new NotSupportedException();
+    }
+
+    /// <summary>Настраиваемый фейк SaveManager: поведение Load/Save задаётся делегатами.</summary>
+    private sealed class StubSaveManager : ISaveManager
+    {
+        private readonly Func<string, GameState?> _load;
+        private readonly Action<string>? _save;
+
+        public StubSaveManager(Func<string, GameState?> load, Action<string>? save = null)
+        {
+            _load = load;
+            _save = save;
+        }
+
+        public string Save(GameState state, string slotName)
+        {
+            _save?.Invoke(slotName);
+            return slotName;
+        }
+
+        public GameState? Load(string slotName) => _load(slotName);
+
+        public IReadOnlyList<string> ListSlots() => [];
+
+        public void Delete(string slotName)
+        {
+        }
     }
 }

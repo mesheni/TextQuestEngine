@@ -73,11 +73,13 @@ public class GoldenReplayTests
             // Чекпойнт после ClearFlag: фонарь погас, lit_lantern отсутствует.
             Assert.Equal(LoadGolden("golden_4.json"), script1.StateCalls[5], GameState.ValueComparer);
 
-            // Гейтовый выбор корректно отсутствует: после ClearFlag доступен только через lit_lantern.
+            // Гейтовый выбор корректно отсутствует: до ClearFlag (hall с зажжённым фонарём) —
+            // был, после (AvailableCalls[5]) — исчез. Проверка на записанных available-списках
+            // (render-вывод здесь не доказательство: ScriptedInput не рендерит SelectionPrompt).
             var gatedCall = script1.AvailableCalls[5];
+            Assert.Contains(script1.AvailableCalls[1], choice => choice.Label == GatedChoiceLabel);
             Assert.DoesNotContain(gatedCall, choice => choice.Label == GatedChoiceLabel);
             Assert.Contains(gatedCall, choice => choice.Label == SlipAwayChoiceLabel);
-            Assert.DoesNotContain(GatedChoiceLabel, console1.Output, StringComparison.Ordinal);
 
             // --- Run 2: resume из слота до концовки ---
             var console2 = new TestConsole();

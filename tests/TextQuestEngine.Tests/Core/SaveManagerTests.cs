@@ -204,4 +204,76 @@ public class SaveManagerTests
             Directory.Delete(Path.GetDirectoryName(expectedPath)!, recursive: true);
         }
     }
+
+    /// <summary>
+    /// QA: имя слота с обходом каталога («..», разделители путей) отклоняется —
+    /// иначе слот мог бы записаться за пределы директории истории.
+    /// </summary>
+    [Theory]
+    [InlineData("../escape")]
+    [InlineData("..")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData(" ")]
+    public void Save_InvalidSlotName_ThrowsArgumentException(string slotName)
+    {
+        var (manager, root) = CreateManager();
+        try
+        {
+            Assert.Throws<ArgumentException>(() => manager.Save(SampleState(), slotName));
+            Assert.Throws<ArgumentException>(() => manager.Load(slotName));
+            Assert.Throws<ArgumentException>(() => manager.Delete(slotName));
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    /// <summary>
+    /// QA: слот с несовместимой версией схемы (будущая v2) отклоняется с внятной ошибкой,
+    /// а не молча десериализуется с null-полями.
+    /// </summary>
+    [Fact]
+    public void Load_UnsupportedSchemaVersion_ThrowsInvalidOperationException()
+    {
+        var (manager, root) = CreateManager();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, StoryId));
+            File.WriteAllText(
+                Path.Combine(root, StoryId, "future.json"),
+                """{ "schemaVersion": 2, "storyId": "7d1b3f6e-4f28-4fae-bf3f-3a63f3e4c101", "savedAt": "2026-08-08T00:00:00Z", "state": { "currentNodeId": "n1", "visited": [], "flags": {}, "vars": {}, "inventory": [] } }""");
+
+            var exception = Assert.Throws<InvalidOperationException>(() => manager.Load("future"));
+
+            Assert.Contains("схему v2", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("v1", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    /// <summary>
+    /// Атомарная запись: после Save не остаётся временного файла (temp + Move, не WriteAllText).
+    /// </summary>
+    [Fact]
+    public void Save_LeavesNoTempFileBehind()
+    {
+        var (manager, root) = CreateManager();
+        try
+        {
+            manager.Save(SampleState(), "slot1");
+
+            var directory = Path.Combine(root, StoryId);
+            Assert.Empty(Directory.EnumerateFiles(directory, "*.tmp"));
+            Assert.Single(Directory.EnumerateFiles(directory, "*.json"));
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
 }

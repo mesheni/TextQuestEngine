@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using TextQuestEngine.Core;
@@ -11,13 +10,11 @@ namespace TextQuestEngine.Rendering;
 /// Рендерер на базе Spectre.Console: реализует async-<see cref="IRenderer"/> (T7).
 /// <see cref="RendererOptions.PanelBorderStyle"/> (Spectre-свободный enum из Core) маппится
 /// в <see cref="BoxBorder"/>. Эффект печатной машинки: текст дробится на markup-теги
-/// и plain-text-раны; видимые символы выводятся посимвольно с задержкой
-/// <see cref="RendererOptions.TypewriterMsPerChar"/> (0 — мгновенно).
+/// и plain-text-раны (<see cref="MarkupTokenizer"/>); видимые символы выводятся посимвольно
+/// с задержкой <see cref="RendererOptions.TypewriterMsPerChar"/> (0 — мгновенно).
 /// </summary>
 public sealed class SpectreConsoleRenderer : IRenderer
 {
-    private static readonly Regex MarkupTagRegex = new(@"\[[^\]]+\]", RegexOptions.Compiled);
-
     private readonly IAnsiConsole _console;
     private readonly RendererOptions _options;
     private readonly BoxBorder _border;
@@ -111,19 +108,19 @@ public sealed class SpectreConsoleRenderer : IRenderer
         var msPerChar = _options.TypewriterMsPerChar;
         var openTags = new List<string>();
 
-        foreach (var (segment, isTag) in Tokenize(text))
+        foreach (var segment in MarkupTokenizer.Tokenize(text))
         {
-            if (isTag)
+            if (segment.IsTag)
             {
                 // Голые теги не эмитятся: Markup(tag) в 0.57.2 бросает
                 // InvalidOperationException ("malformed markup tag") — только учёт для стиля.
-                UpdateTagStack(openTags, segment);
+                MarkupTokenizer.UpdateTagStack(openTags, segment.Text);
                 continue;
             }
 
-            foreach (var ch in segment)
+            foreach (var ch in segment.Text)
             {
-                _console.Write(new Markup(Wrap(openTags, ch.ToString())));
+                _console.Write(new Markup(MarkupTokenizer.Wrap(openTags, ch.ToString())));
                 msPerChar = await DelayAsync(msPerChar, ct);
             }
         }
@@ -166,19 +163,19 @@ public sealed class SpectreConsoleRenderer : IRenderer
         var live = _console.Live(CreateBodyPanel(new Markup(string.Empty)));
         await live.StartAsync(async context =>
         {
-            foreach (var (segment, isTag) in Tokenize(body))
+            foreach (var segment in MarkupTokenizer.Tokenize(body))
             {
-                if (isTag)
+                if (segment.IsTag)
                 {
-                    UpdateTagStack(openTags, segment);
+                    MarkupTokenizer.UpdateTagStack(openTags, segment.Text);
                     continue;
                 }
 
-                foreach (var ch in segment)
+                foreach (var ch in segment.Text)
                 {
                     // Буфер хранит УЖЕ обёрнутые символы, чтобы ранее набранный
                     // стилизованный текст не терял стиль при перерисовке панели.
-                    styledBuffer.Append(Wrap(openTags, ch.ToString()));
+                    styledBuffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
                     context.UpdateTarget(CreateBodyPanel(new Markup(styledBuffer.ToString())));
                     msPerChar = await DelayAsync(msPerChar, ct);
                 }
@@ -209,65 +206,5 @@ public sealed class SpectreConsoleRenderer : IRenderer
         {
             return 0;
         }
-    }
-
-    /// <summary>Дробит текст на markup-теги (<c>[…]</c>) и plain-text-раны.</summary>
-    private static IEnumerable<(string Text, bool IsTag)> Tokenize(string text)
-    {
-        var position = 0;
-        foreach (Match match in MarkupTagRegex.Matches(text))
-        {
-            if (match.Index > position)
-            {
-                yield return (text[position..match.Index], false);
-            }
-
-            yield return (match.Value, true);
-            position = match.Index + match.Length;
-        }
-
-        if (position < text.Length)
-        {
-            yield return (text[position..], false);
-        }
-    }
-
-    private static void UpdateTagStack(List<string> openTags, string tag)
-    {
-        if (tag.StartsWith("[/]", StringComparison.Ordinal))
-        {
-            if (openTags.Count > 0)
-            {
-                openTags.RemoveAt(openTags.Count - 1);
-            }
-        }
-        else
-        {
-            openTags.Add(tag);
-        }
-    }
-
-    /// <summary>Оборачивает текст в активные теги (сбалансированно), либо возвращает как есть.</summary>
-    private static string Wrap(IReadOnlyList<string> openTags, string text)
-    {
-        if (openTags.Count == 0)
-        {
-            return text;
-        }
-
-        var builder = new StringBuilder();
-        foreach (var tag in openTags)
-        {
-            builder.Append(tag);
-        }
-
-        builder.Append(text);
-
-        for (var i = openTags.Count - 1; i >= 0; i--)
-        {
-            builder.Append("[/]");
-        }
-
-        return builder.ToString();
     }
 }
