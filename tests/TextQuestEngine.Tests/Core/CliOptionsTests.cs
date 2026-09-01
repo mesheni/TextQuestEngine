@@ -9,18 +9,17 @@ namespace TextQuestEngine.Tests.Core;
 /// </summary>
 public class CliOptionsTests
 {
-    private const string DefaultStory = "default-story.json";
     private const string DefaultSaves = "default-saves";
 
     private static CliOptions Parse(params string[] args)
-        => CliOptions.Parse(args, DefaultStory, DefaultSaves);
+        => CliOptions.Parse(args, DefaultSaves);
 
     [Fact]
-    public void Parse_NoArgs_ReturnsDefaults()
+    public void Parse_NoArgs_StoryPathIsNullForMenuMode()
     {
         var cli = Parse();
 
-        Assert.Equal(DefaultStory, cli.StoryPath);
+        Assert.Null(cli.StoryPath);
         Assert.Equal(DefaultSaves, cli.SavesDir);
         Assert.False(cli.NoTypewriter);
         Assert.False(cli.Plain);
@@ -31,7 +30,7 @@ public class CliOptionsTests
     [InlineData("--story", "custom.json")]
     [InlineData("--STORY", "custom.json")]
     [InlineData("--Story", "custom.json")]
-    public void Parse_StoryPath_IsCaseInsensitiveAndOverridesDefault(params string[] args)
+    public void Parse_StoryPath_IsCaseInsensitiveAndSet(params string[] args)
     {
         var cli = Parse(args);
 
@@ -67,11 +66,11 @@ public class CliOptionsTests
     }
 
     [Fact]
-    public void Parse_TrailingValueOptionWithoutValue_FallsBackToDefault()
+    public void Parse_TrailingValueOptionWithoutValue_LeavesStoryPathNull()
     {
         var cli = Parse("--plain", "--story");
 
-        Assert.Equal(DefaultStory, cli.StoryPath);
+        Assert.Null(cli.StoryPath);
         Assert.True(cli.Plain);
     }
 

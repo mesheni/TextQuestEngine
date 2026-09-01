@@ -4,24 +4,23 @@ namespace TextQuestEngine;
 /// Разобранные аргументы командной строки. Поддерживаются: <c>--story &lt;path&gt;</c>,
 /// <c>--saves-dir &lt;path&gt;</c>, флаги <c>--no-typewriter</c>, <c>--plain</c>, <c>--help</c>.
 /// Все имена регистронезависимы (единая конвенция — раньше --story был case-sensitive,
-/// а --no-typewriter нет).
+/// а --no-typewriter нет). Без <c>--story</c> открывается меню сценариев.
 /// </summary>
 public sealed record CliOptions(
-    string StoryPath,
+    string? StoryPath,
     string SavesDir,
     bool NoTypewriter = false,
     bool Plain = false,
     bool Help = false)
 {
-    /// <summary>Разбирает аргументы; дефолты передаются снаружи для тестируемости.</summary>
+    /// <summary>Разбирает аргументы; дефолт сохранений передаётся снаружи для тестируемости.</summary>
     /// <param name="args">Аргументы процесса.</param>
-    /// <param name="defaultStoryPath">Путь истории по умолчанию (build-вывод).</param>
     /// <param name="defaultSavesDir">Корень сохранений по умолчанию (build-вывод).</param>
-    public static CliOptions Parse(string[] args, string defaultStoryPath, string defaultSavesDir)
+    public static CliOptions Parse(string[] args, string defaultSavesDir)
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        var storyPath = defaultStoryPath;
+        string? storyPath = null;
         var savesDir = defaultSavesDir;
         var noTypewriter = false;
         var plain = false;
@@ -94,5 +93,5 @@ public sealed record CliOptions(
     }
 
     private static void WarnMissingValue(string option)
-        => Console.Error.WriteLine($"Аргумент {option} требует значение; использовано значение по умолчанию.");
+        => Console.Error.WriteLine($"Аргумент {option} требует значение; значение проигнорировано.");
 }

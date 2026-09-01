@@ -43,6 +43,7 @@ public class StoryLoaderTests
         var story = _loader.LoadFromJson(V1Json);
 
         Assert.Equal("n1", story.StartNodeId);
+        Assert.Equal("demo", story.StringId);
         Assert.Equal(2, story.Nodes.Count);
         Assert.True(story.Nodes.ContainsKey("n1"));
         Assert.True(story.Nodes.ContainsKey("n2"));

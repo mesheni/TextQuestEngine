@@ -1,0 +1,174 @@
+using Spectre.Console;
+using TextQuestEngine.Core;
+using TextQuestEngine.Stories.Loading;
+using TextQuestEngine.Stories.Model;
+
+namespace TextQuestEngine.Menus;
+
+/// <summary>Выбор игрока в главном меню.</summary>
+public abstract record MainMenuChoice
+{
+    /// <summary>Выйти из программы.</summary>
+    public sealed record Exit : MainMenuChoice;
+
+    /// <summary>Запустить сценарий.</summary>
+    /// <param name="Story">Выбранный сценарий.</param>
+    /// <param name="SlotToLoad">Слот «Продолжить» (сохранение этого же сценария), либо <c>null</c> — новая игра.</param>
+    public sealed record Play(StoryEntry Story, string? SlotToLoad) : MainMenuChoice;
+}
+
+/// <summary>Главное меню: список сценариев → «Новая игра / Продолжить / Назад».</summary>
+public interface IMainMenu
+{
+    /// <summary>Показывает меню и ждёт выбор игрока.</summary>
+    /// <param name="stories">Доступные сценарии.</param>
+    /// <param name="listSlots">Слоты сохранений конкретного сценария (привязка сохранений к сценариям).</param>
+    MainMenuChoice Show(IReadOnlyList<StoryEntry> stories, Func<StoryDocument, IReadOnlyList<string>> listSlots);
+}
+
+/// <summary>
+/// Главное меню на <see cref="SelectionPrompt{T}"/>. Допустимо только ВНЕ Live-региона TUI
+/// (промпты Spectre несовместимы с активным Live — см. TuiShell), поэтому меню показывается
+/// до запуска игровой сессии. Escape на верхнем уровне = выход, в подменю = «Назад».
+/// </summary>
+public sealed class MainMenu : IMainMenu
+{
+    private const string NewGameLabel = "Новая игра";
+    private const string ContinueLabel = "Загрузить сохранение…";
+    private const string BackLabel = "Назад";
+
+    private readonly IAnsiConsole _console;
+
+    /// <summary>Создаёт меню над консолью Spectre (в тестах — <c>TestConsole</c>).</summary>
+    public MainMenu(IAnsiConsole console)
+    {
+        _console = console ?? throw new ArgumentNullException(nameof(console));
+    }
+
+    /// <inheritdoc/>
+    public MainMenuChoice Show(IReadOnlyList<StoryEntry> stories, Func<StoryDocument, IReadOnlyList<string>> listSlots)
+    {
+        ArgumentNullException.ThrowIfNull(stories);
+        ArgumentNullException.ThrowIfNull(listSlots);
+
+        while (true)
+        {
+            // Количество слотов считаем один раз на показ: конвертер SelectionPrompt
+            // вызывается на каждый рендер, а ListSlots ходит по диску. Ключ — вся запись
+            // (включая путь), а не StoryDocument: две папки с одинаковым содержимым
+            // story.json не должны коллизировать.
+            var slotCounts = stories.ToDictionary(
+                entry => entry,
+                entry => listSlots(entry.Story).Count);
+
+            var prompt = new SelectionPrompt<StoryOption>()
+                .Title("[bold yellow]Выберите сценарий[/]")
+                .PageSize(12);
+            prompt.UseConverter(option => option.IsExit
+                ? "[red]Выход[/]"
+                : FormatStory(option.Entry!, slotCounts[option.Entry!]));
+            prompt.AddChoices(stories.Select(story => new StoryOption(story)));
+            prompt.AddChoices(new StoryOption(null));
+            prompt.CancelResult = () => null!;
+
+            var selected = _console.Prompt(prompt);
+            if (selected is null || selected.IsExit)
+            {
+                return new MainMenuChoice.Exit();
+            }
+
+            var play = ShowScenarioMenu(selected.Entry!, listSlots);
+            if (play is not null)
+            {
+                return play;
+            }
+
+            // «Назад» из подменю сценария — снова список сценариев.
+        }
+    }
+
+    private MainMenuChoice? ShowScenarioMenu(StoryEntry entry, Func<StoryDocument, IReadOnlyList<string>> listSlots)
+    {
+        var slots = listSlots(entry.Story);
+
+        while (true)
+        {
+            var prompt = new SelectionPrompt<string>()
+                .Title($"[bold yellow]{MarkupSanitizer.Escape(entry.Story.Title)}[/]")
+                .PageSize(12);
+            prompt.AddChoices(NewGameLabel);
+            if (slots.Count > 0)
+            {
+                prompt.AddChoices(ContinueLabel);
+            }
+
+            prompt.AddChoices(BackLabel);
+            prompt.CancelResult = () => null!;
+
+            var selected = _console.Prompt(prompt);
+            if (selected is null || selected == BackLabel)
+            {
+                return null;
+            }
+
+            if (selected == NewGameLabel)
+            {
+                return new MainMenuChoice.Play(entry, SlotToLoad: null);
+            }
+
+            var slot = ShowSlotMenu(slots);
+            if (slot is not null)
+            {
+                return new MainMenuChoice.Play(entry, slot);
+            }
+
+            // «Назад» из списка слотов — снова подменю сценария.
+        }
+    }
+
+    private string? ShowSlotMenu(IReadOnlyList<string> slots)
+    {
+        var prompt = new SelectionPrompt<SlotOption>()
+            .Title("[bold yellow]Сохранение[/]")
+            .PageSize(12);
+        // Слот теоретически может называться «Назад» — поэтому опции обёрнуты в record,
+        // а коллизия строк невозможна.
+        prompt.UseConverter(option => option.IsBack ? BackLabel : option.Slot!);
+        prompt.AddChoices(slots.Select(slot => new SlotOption(slot)));
+        prompt.AddChoices(new SlotOption(null));
+        prompt.CancelResult = () => null!;
+
+        var selected = _console.Prompt(prompt);
+        return selected is null || selected.IsBack ? null : selected.Slot;
+    }
+
+    private static string FormatStory(StoryEntry entry, int slotCount)
+    {
+        var title = MarkupSanitizer.Escape(entry.Story.Title);
+        var author = string.IsNullOrWhiteSpace(entry.Story.Author)
+            ? string.Empty
+            : $" [grey]— {MarkupSanitizer.Escape(entry.Story.Author)}[/]";
+        var saves = slotCount > 0 ? $" [grey]({slotCount} {PluralizeSlots(slotCount)})[/]" : string.Empty;
+        return title + author + saves;
+    }
+
+    private static string PluralizeSlots(int count)
+        => (count % 10, count % 100) switch
+        {
+            (1, not 11) => "сохранение",
+            (2 or 3 or 4, not 12 and not 13 and not 14) => "сохранения",
+            _ => "сохранений",
+        };
+
+    /// <summary>Опция списка сценариев; <c>null</c> в <see cref="Entry"/> — «Выход».</summary>
+    private sealed record StoryOption(StoryEntry? Entry)
+    {
+        public bool IsExit => Entry is null;
+    }
+
+    /// <summary>Опция списка слотов; <c>null</c> в <see cref="Slot"/> — «Назад».</summary>
+    private sealed record SlotOption(string? Slot)
+    {
+        public bool IsBack => Slot is null;
+    }
+}

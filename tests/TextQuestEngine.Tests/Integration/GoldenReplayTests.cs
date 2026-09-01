@@ -38,7 +38,7 @@ public class GoldenReplayTests
     {
         var story = new StoryLoader().Load(StoryPath);
         var savesRoot = Path.Combine(Path.GetTempPath(), $"tqe-replay-{Guid.NewGuid():N}");
-        var saveManager = new SaveManager(savesRoot, story.Id.ToString());
+        var saveManager = new SaveManager(savesRoot, story.StringId, story.Id.ToString());
         try
         {
             // --- Run 1: детерминированный скрипт до сохранения и выхода ---

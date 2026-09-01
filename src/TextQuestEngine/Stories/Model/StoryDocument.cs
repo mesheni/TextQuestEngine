@@ -9,9 +9,12 @@ namespace TextQuestEngine.Stories.Model;
 /// <param name="Author">Автор истории.</param>
 /// <param name="StartNodeId">Id узла, с которого начинается прохождение.</param>
 /// <param name="Nodes">Все узлы истории, ключ — <see cref="Node.Id"/>.</param>
+/// <param name="StringId">Исходный строковый id из story.json (до преобразования в <see cref="Id"/>).
+/// Пустая строка допустима для документов, сконструированных вручную (без загрузки из файла).</param>
 public sealed record StoryDocument(
     Guid Id,
     string Title,
     string Author,
     string StartNodeId,
-    IReadOnlyDictionary<string, Node> Nodes);
+    IReadOnlyDictionary<string, Node> Nodes,
+    string StringId = "");

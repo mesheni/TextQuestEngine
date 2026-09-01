@@ -61,7 +61,7 @@ public class TuiIntegrationTests
     {
         var story = new StoryLoader().Load(StoryPath);
         var savesRoot = Path.Combine(Path.GetTempPath(), $"tqe-tui-{Guid.NewGuid():N}");
-        var saveManager = new SaveManager(savesRoot, story.Id.ToString());
+        var saveManager = new SaveManager(savesRoot, story.StringId, story.Id.ToString());
         try
         {
             var console = new TestConsole();

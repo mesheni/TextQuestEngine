@@ -77,7 +77,8 @@ public sealed class StoryLoader
             Title: contract.Title,
             Author: contract.Author,
             StartNodeId: contract.StartNodeId!,
-            Nodes: nodes);
+            Nodes: nodes,
+            StringId: contract.Id);
     }
 
     /// <summary>
