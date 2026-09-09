@@ -6,17 +6,17 @@ using Xunit;
 namespace TextQuestEngine.Tests.Stories;
 
 /// <summary>
-/// Тесты демо-истории «Фонарь» (stories/TheLantern/story.json): загрузка из выходной
+/// Тесты демо-истории «Фонарь» (stories/TheLantern/story.story): загрузка из выходной
 /// директории, валидность, размер, концовки, достижимость всех узлов, покрытие функций.
 /// </summary>
 public class TheLanternStoryTests
 {
     private static readonly string StoryPath =
-        Path.Combine(AppContext.BaseDirectory, "stories", "TheLantern", "story.json");
+        Path.Combine(AppContext.BaseDirectory, "stories", "TheLantern", "story.story");
 
     private static StoryDocument LoadStory()
     {
-        Assert.True(File.Exists(StoryPath), "story.json должен копироваться в вывод через <Content Link=...>");
+        Assert.True(File.Exists(StoryPath), "story.story должен копироваться в вывод через <Content Link=...>");
         return new StoryLoader().Load(StoryPath);
     }
 

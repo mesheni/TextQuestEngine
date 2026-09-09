@@ -23,15 +23,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Демо-история копируется в тестовый вывод (AppContext.BaseDirectory/stories/TheLantern/story.json). -->
-    <Content Include="../../stories/TheLantern/story.json"
+    <!-- Демо-история копируется в тестовый вывод (AppContext.BaseDirectory/stories/TheLantern/story.story). -->
+    <Content Include="../../stories/TheLantern/story.story"
              CopyToOutputDirectory="PreserveNewest"
-             Link="stories\TheLantern\story.json" />
+             Link="stories\TheLantern\story.story" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Golden-снимки как embedded-ресурсы (T14): независимые ожидаемые состояния для replay. -->
     <EmbeddedResource Include="Expected\golden_*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Legacy story.json демо-истории: эталон для теста эквивалентности JSON -> .story. -->
+    <EmbeddedResource Include="TestData\lantern_v1.json" />
   </ItemGroup>
 
 </Project>

@@ -269,6 +269,65 @@ public class GameAppTests
         }
     }
 
+    /// <summary>
+    /// Прямой запуск .story-сценария: парсер применяется, сессия получает разобранную историю.
+    /// </summary>
+    [Fact]
+    public async Task Run_DirectMode_ScriptStory_ParsesAndRuns()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"tqe-app-{Guid.NewGuid():N}");
+        var storiesRoot = Path.Combine(root, "stories");
+        var savesDir = Path.Combine(root, "saves");
+        Directory.CreateDirectory(storiesRoot);
+        var storyPath = Path.Combine(storiesRoot, "script.story");
+        File.WriteAllText(storyPath, "story scripted \"Скрипт\"\n\ns:\n    Тело.\n");
+        try
+        {
+            var console = new TestConsole();
+            var runner = new ScriptedRunner(() => EngineResult.Finished);
+            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runner.RunAsync);
+
+            var exitCode = await app.RunAsync();
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal(("Скрипт", null, true), Assert.Single(runner.Calls));
+            Assert.Contains("История завершена", console.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Прямой запуск .story с синтаксической ошибкой: код 1, место ошибки в выводе.</summary>
+    [Fact]
+    public async Task Run_DirectMode_BrokenScript_Returns1WithLocation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"tqe-app-{Guid.NewGuid():N}");
+        var storiesRoot = Path.Combine(root, "stories");
+        var savesDir = Path.Combine(root, "saves");
+        Directory.CreateDirectory(storiesRoot);
+        var storyPath = Path.Combine(storiesRoot, "broken.story");
+        File.WriteAllText(storyPath, "s:\n    * Выбор без цели\n");
+        try
+        {
+            var console = new TestConsole();
+            var runner = new ScriptedRunner();
+            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runner.RunAsync);
+
+            var exitCode = await app.RunAsync();
+
+            Assert.Equal(1, exitCode);
+            Assert.Empty(runner.Calls);
+            Assert.Contains("Не удалось загрузить историю", console.Output, StringComparison.Ordinal);
+            Assert.Contains("broken.story(2,5)", console.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>Прямой запуск с несуществующим файлом: код 1, сессия не стартует.</summary>
     [Fact]
     public async Task Run_DirectMode_MissingStory_Returns1()

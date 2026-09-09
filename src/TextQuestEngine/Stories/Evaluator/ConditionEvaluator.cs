@@ -24,6 +24,11 @@ public sealed class ConditionEvaluator : IConditionEvaluator
             VarGt gt => VariableAccessor.RequireVar(state, gt.Var) > gt.Value,
             VarLt lt => VariableAccessor.RequireVar(state, lt.Var) < lt.Value,
             HasItem item => state.Inventory.Contains(item.Item),
+            // Составные условия: вложенность произвольной глубины.
+            // Вложенные Var-условия соблюдают тот же строгий контракт (отсутствующая переменная -> исключение).
+            All all => all.Conditions.All(sub => Evaluate(sub, state)),
+            Any any => any.Conditions.Any(sub => Evaluate(sub, state)),
+            Not not => !Evaluate(not.Condition, state),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(condition),
                 condition.GetType(),

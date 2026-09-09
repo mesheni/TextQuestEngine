@@ -34,7 +34,7 @@ public sealed class GameApp
     /// <summary>Создаёт приложение.</summary>
     /// <param name="console">Консоль Spectre.</param>
     /// <param name="cli">Опции командной строки.</param>
-    /// <param name="storiesRoot">Корень историй для меню (конвенция stories/&lt;Name&gt;/story.json).</param>
+    /// <param name="storiesRoot">Корень историй для меню (конвенция stories/&lt;Name&gt;/story.story).</param>
     /// <param name="menu">Главное меню (инъекция для тестов).</param>
     /// <param name="runSession">Раннер сессий (инъекция для тестов; по умолчанию <see cref="GameSession"/>).</param>
     public GameApp(

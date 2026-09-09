@@ -84,6 +84,68 @@ public class EvaluatorTests
         Assert.False(_conditions.Evaluate(new HasItem("sword"), state));
     }
 
+    [Fact]
+    public void Condition_All_TrueOnlyWhenAllChildrenTrue_EmptyIsTrue()
+    {
+        var state = GameState.Initial("start").SetFlag("lit", true).SetVar("fear", 1);
+
+        Assert.True(_conditions.Evaluate(new All([]), state));
+        Assert.True(_conditions.Evaluate(
+            new All([new FlagIsSet("lit"), new VarLt("fear", 3)]), state));
+        Assert.False(_conditions.Evaluate(
+            new All([new FlagIsSet("lit"), new HasItem("key")]), state));
+    }
+
+    [Fact]
+    public void Condition_Any_TrueWhenAnyChildTrue_EmptyIsFalse()
+    {
+        var state = GameState.Initial("start").AddItem("key");
+
+        Assert.False(_conditions.Evaluate(new Any([]), state));
+        Assert.True(_conditions.Evaluate(
+            new Any([new FlagIsSet("lit"), new HasItem("key")]), state));
+        Assert.False(_conditions.Evaluate(
+            new Any([new FlagIsSet("lit"), new HasItem("sword")]), state));
+    }
+
+    [Fact]
+    public void Condition_Not_InvertsChildResult()
+    {
+        var state = GameState.Initial("start").AddItem("key");
+
+        Assert.True(_conditions.Evaluate(new Not(new HasItem("sword")), state));
+        Assert.False(_conditions.Evaluate(new Not(new HasItem("key")), state));
+    }
+
+    [Fact]
+    public void Condition_Composite_NestedArbitraryDepth()
+    {
+        // not (has sword) and (has key or fear > 2)
+        var condition = new All(
+        [
+            new Not(new HasItem("sword")),
+            new Any([new HasItem("key"), new VarGt("fear", 2)]),
+        ]);
+
+        var matching = GameState.Initial("start").AddItem("key").SetVar("fear", 0);
+        var viaFear = GameState.Initial("start").SetVar("fear", 3);
+        var failing = GameState.Initial("start").SetVar("fear", 1);
+
+        Assert.True(_conditions.Evaluate(condition, matching));
+        Assert.True(_conditions.Evaluate(condition, viaFear));
+        Assert.False(_conditions.Evaluate(condition, failing));
+    }
+
+    [Fact]
+    public void Condition_Composite_MissingVarInChildren_StrictContract()
+    {
+        // Строгий контракт распространяется на вложенные Var-условия.
+        var condition = new Any([new FlagIsSet("lit"), new VarLt("fear", 3)]);
+        var state = GameState.Initial("start");
+
+        Assert.Throws<KeyNotFoundException>(() => _conditions.Evaluate(condition, state));
+    }
+
     // --- Сайд-эффекты ---
 
     [Fact]

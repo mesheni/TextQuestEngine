@@ -4,25 +4,28 @@ using TextQuestEngine.Stories.Validation;
 
 namespace TextQuestEngine.Stories.Loading;
 
-/// <summary>Каталожная запись: загруженная история и путь к её story.json.</summary>
+/// <summary>Каталожная запись: загруженная история и путь к её файлу сценария.</summary>
 /// <param name="Story">Валидная модель истории.</param>
-/// <param name="SourcePath">Путь к story.json, из которого история загружена.</param>
+/// <param name="SourcePath">Путь к story.story (или legacy story.json), из которого история загружена.</param>
 public sealed record StoryEntry(StoryDocument Story, string SourcePath);
 
 /// <summary>Результат сканирования каталога историй: валидные сценарии + список сбоев.</summary>
 /// <param name="Stories">Валидные истории, отсортированные по названию.</param>
-/// <param name="Failures">Описания сбоев вида «путь: причина» (битый JSON, ошибки валидации).</param>
+/// <param name="Failures">Описания сбоев вида «путь: причина» (битый сценарий, ошибки валидации, конфликт форматов).</param>
 public sealed record CatalogResult(IReadOnlyList<StoryEntry> Stories, IReadOnlyList<string> Failures);
 
 /// <summary>
-/// Обнаружение сценариев: сканирует подпапки корня на предмет story.json
-/// (конвенция stories/&lt;Name&gt;/story.json), загружает и валидирует каждую историю.
+/// Обнаружение сценариев: сканирует подпапки корня на предмет story.story
+/// (конвенция stories/&lt;Name&gt;/story.story; story.json — legacy-формат), загружает и валидирует каждую историю.
 /// Битые сценарии не рушат каталог — попадают в <see cref="CatalogResult.Failures"/>.
 /// </summary>
 public sealed class StoryCatalog
 {
-    /// <summary>Имя файла истории внутри папки сценария.</summary>
-    public const string StoryFileName = "story.json";
+    /// <summary>Имя файла истории в сценарном формате.</summary>
+    public const string StoryFileName = "story.story";
+
+    /// <summary>Legacy-имя файла истории (JSON v1); загружается, если story.story в папке нет.</summary>
+    public const string LegacyStoryFileName = "story.json";
 
     /// <summary>Сканирует корень историй. Несуществующий корень — пустой результат без сбоев
     /// (создание каталогов историй — не ответственность каталога).</summary>
@@ -43,7 +46,15 @@ public sealed class StoryCatalog
 
         foreach (var dir in Directory.EnumerateDirectories(storiesRoot).OrderBy(dir => dir, StringComparer.Ordinal))
         {
-            var storyPath = Path.Combine(dir, StoryFileName);
+            var scriptPath = Path.Combine(dir, StoryFileName);
+            var legacyPath = Path.Combine(dir, LegacyStoryFileName);
+            if (File.Exists(scriptPath) && File.Exists(legacyPath))
+            {
+                failures.Add($"{dir}: найдены и {StoryFileName}, и {LegacyStoryFileName} — оставьте один формат истории");
+                continue;
+            }
+
+            var storyPath = File.Exists(scriptPath) ? scriptPath : legacyPath;
             if (!File.Exists(storyPath))
             {
                 continue;

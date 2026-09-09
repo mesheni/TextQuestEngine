@@ -118,7 +118,7 @@ public sealed class StoryValidator
 
                 if (choice.Condition is not null)
                 {
-                    CheckUnknownReference(choice, nodeId, errors, writtenFlags, writtenVars, writtenItems);
+                    CheckUnknownReference(choice, choice.Condition, nodeId, errors, writtenFlags, writtenVars, writtenItems);
                 }
             }
 
@@ -148,22 +148,52 @@ public sealed class StoryValidator
     /// Best-effort проверка условия: если имя флага/переменной/предмета нигде в истории не «пишется»
     /// (SetFlag/ClearFlag, SetVar/IncVar, AddItem/RemoveItem), условие, скорее всего, никогда не выполнится.
     /// Полное обнаружение невозможно (состояние может прийти из сохранений), поэтому — только предупреждение.
+    /// Составные условия (All/Any/Not) обходятся рекурсивно до листьев.
     /// </summary>
     private static void CheckUnknownReference(
         Choice choice,
+        Condition condition,
         string nodeId,
         List<ValidationError> errors,
         HashSet<string> writtenFlags,
         HashSet<string> writtenVars,
         HashSet<string> writtenItems)
     {
-        var condition = choice.Condition;
-        if (condition is null)
+        switch (condition)
         {
-            // Недостижимо: вызывается только для не-null условия (guard в Validate).
-            throw new ArgumentException("Condition не может быть null.", nameof(choice));
-        }
+            case All all:
+                foreach (var sub in all.Conditions)
+                {
+                    CheckUnknownReference(choice, sub, nodeId, errors, writtenFlags, writtenVars, writtenItems);
+                }
 
+                break;
+            case Any any:
+                foreach (var sub in any.Conditions)
+                {
+                    CheckUnknownReference(choice, sub, nodeId, errors, writtenFlags, writtenVars, writtenItems);
+                }
+
+                break;
+            case Not not:
+                CheckUnknownReference(choice, not.Condition, nodeId, errors, writtenFlags, writtenVars, writtenItems);
+                break;
+            default:
+                CheckUnknownLeaf(choice, condition, nodeId, errors, writtenFlags, writtenVars, writtenItems);
+                break;
+        }
+    }
+
+    /// <summary>Проверка листового условия: единственный известный флаг/переменная/предмет.</summary>
+    private static void CheckUnknownLeaf(
+        Choice choice,
+        Condition condition,
+        string nodeId,
+        List<ValidationError> errors,
+        HashSet<string> writtenFlags,
+        HashSet<string> writtenVars,
+        HashSet<string> writtenItems)
+    {
         var (kind, name, written) = condition switch
         {
             FlagIsSet flag => ("флаг", flag.Flag, writtenFlags),

@@ -21,7 +21,7 @@ public class GoldenReplayTests
     private const string SlipAwayChoiceLabel = "Толкнуть статую";
 
     private static readonly string StoryPath =
-        Path.Combine(AppContext.BaseDirectory, "stories", "TheLantern", "story.json");
+        Path.Combine(AppContext.BaseDirectory, "stories", "TheLantern", "story.story");
 
     private static readonly JsonSerializerOptions CamelCaseOptions = new()
     {

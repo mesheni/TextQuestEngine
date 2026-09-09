@@ -130,6 +130,32 @@ public class StoryValidatorTests
     }
 
     /// <summary>
+    /// Составное условие проверяется рекурсивно до листьев: неизвестный предмет внутри
+    /// Any/Not внутри All даёт предупреждение, известные листья — нет.
+    /// </summary>
+    [Fact]
+    public void Validate_CompositeCondition_ChecksLeavesRecursively()
+    {
+        var condition = new All(
+        [
+            new HasItem("key"),
+            new Any([new FlagIsSet("lit"), new Not(new HasItem("ghost_orb"))]),
+        ]);
+        var story = Story(
+            ("n1", new Node("n1", "Start", "Body",
+                [new Choice("Открыть дверь", "n2", condition,
+                    [new AddItem("key"), new SetFlag("lit", true), new SetFlag("ending", true)])])),
+            ("n2", new Node("n2", "End", "Body", [])));
+
+        var report = _validator.Validate(story);
+
+        Assert.False(report.HasErrors);
+        var warning = Assert.Single(report.Warnings);
+        Assert.Equal(WarningLevel.UnknownConditionReference, warning.Warning);
+        Assert.Contains("ghost_orb", warning.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// QA: отсутствующий стартовый узел — ошибка (раньше проходил валидацию молча
     /// и падал только в рантайме движка).
     /// </summary>

@@ -15,7 +15,7 @@ namespace TextQuestEngine.Tests.Tui;
 public class TuiIntegrationTests
 {
     private static readonly string StoryPath =
-        Path.Combine(AppContext.BaseDirectory, "stories", "TheLantern", "story.json");
+        Path.Combine(AppContext.BaseDirectory, "stories", "TheLantern", "story.story");
 
     /// <summary>
     /// Полный прогон до концовки клавишами меню: Enter → Down+Enter → Enter → Down+Enter.

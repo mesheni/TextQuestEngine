@@ -15,7 +15,30 @@ namespace TextQuestEngine.Stories.Model;
 [JsonDerivedType(typeof(VarGt), "varGt")]
 [JsonDerivedType(typeof(VarLt), "varLt")]
 [JsonDerivedType(typeof(HasItem), "hasItem")]
+[JsonDerivedType(typeof(All), "all")]
+[JsonDerivedType(typeof(Any), "any")]
+[JsonDerivedType(typeof(Not), "not")]
 public abstract record Condition;
+
+/// <summary>
+/// Составное условие «И»: истинно, когда истинны все вложенные условия
+/// (пустой список считается истинным).
+/// </summary>
+/// <param name="Conditions">Вложенные условия; вложенность произвольной глубины.</param>
+public sealed record All(IReadOnlyList<Condition> Conditions) : Condition;
+
+/// <summary>
+/// Составное условие «ИЛИ»: истинно, когда истинно хотя бы одно вложенное условие
+/// (пустой список считается ложным).
+/// </summary>
+/// <param name="Conditions">Вложенные условия; вложенность произвольной глубины.</param>
+public sealed record Any(IReadOnlyList<Condition> Conditions) : Condition;
+
+/// <summary>
+/// Составное условие «НЕ»: отрицание вложенного условия.
+/// </summary>
+/// <param name="Condition">Отрицаемое условие.</param>
+public sealed record Not(Condition Condition) : Condition;
 
 /// <summary>
 /// Условие «флаг установлен»: выбор доступен, если флаг со значением <c>true</c> установлен в состоянии игры.

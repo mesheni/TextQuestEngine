@@ -1,37 +1,51 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using TextQuestEngine.Stories.Model;
+using TextQuestEngine.Stories.Script;
 
 namespace TextQuestEngine.Stories.Loading;
 
 /// <summary>
-/// Загрузка историй из JSON v1-формата (story.json) в иммутабельную модель.
-/// Формат: camelCase-имена, узлы — словарь «id узла → узел», выборы содержат <c>target</c> и <c>effects</c>,
-/// union'ы Condition/SideEffect — через полиморфный дискриминатор <c>$type</c>.
+/// Загрузка историй в иммутабельную модель. Формат выбирается по расширению файла:
+/// <c>.story</c> — сценарный формат (см. StoryScriptParser), остальное — JSON v1 (story.json,
+/// camelCase, узлы — словарь «id узла → узел», union'ы Condition/SideEffect через <c>$type</c>).
 /// Валидация ссылок (висячие target, отсутствующий стартовый узел) — отдельный этап, здесь не выполняется.
 /// </summary>
 public sealed class StoryLoader
 {
+    /// <summary>Расширение файлов сценарного формата.</summary>
+    public const string ScriptExtension = ".story";
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
     };
 
-    /// <summary>Загружает историю из JSON-файла.</summary>
-    /// <param name="jsonPath">Путь к story.json.</param>
+    /// <summary>Загружает историю из файла: <c>.story</c> — сценарный формат, иначе JSON v1.</summary>
+    /// <param name="storyPath">Путь к story.story или story.json.</param>
     /// <returns>Иммутабельная модель истории.</returns>
-    /// <exception cref="FileNotFoundException">Файл <paramref name="jsonPath"/> не существует.</exception>
+    /// <exception cref="FileNotFoundException">Файл <paramref name="storyPath"/> не существует.</exception>
+    /// <exception cref="StoryScriptException">Сценарий .story повреждён (с координатами строки/колонки).</exception>
     /// <exception cref="JsonException">JSON повреждён или содержит неизвестный <c>$type</c>.</exception>
-    /// <exception cref="InvalidOperationException">Отсутствует обязательное поле <c>startNodeId</c>.</exception>
-    public StoryDocument Load(string jsonPath)
+    /// <exception cref="InvalidOperationException">Отсутствует обязательное поле <c>startNodeId</c> (JSON).</exception>
+    public StoryDocument Load(string storyPath)
     {
-        ArgumentException.ThrowIfNullOrEmpty(jsonPath);
+        ArgumentException.ThrowIfNullOrEmpty(storyPath);
 
-        var fullPath = Path.GetFullPath(jsonPath);
-        return LoadFromJson(File.ReadAllText(fullPath), Path.GetDirectoryName(fullPath));
+        var fullPath = Path.GetFullPath(storyPath);
+        var text = File.ReadAllText(fullPath);
+        return Path.GetExtension(fullPath).Equals(ScriptExtension, StringComparison.OrdinalIgnoreCase)
+            ? LoadFromScript(text, Path.GetFileName(fullPath))
+            : LoadFromJson(text, Path.GetDirectoryName(fullPath));
     }
+
+    /// <summary>Загружает историю из исходника .story.</summary>
+    /// <param name="script">Содержимое .story-файла.</param>
+    /// <param name="fileName">Имя файла для сообщений об ошибках.</param>
+    /// <returns>Иммутабельная модель истории.</returns>
+    /// <exception cref="StoryScriptException">Синтаксическая ошибка с координатами строки/колонки.</exception>
+    public StoryDocument LoadFromScript(string script, string? fileName = null)
+        => new StoryScriptParser().Parse(script, fileName);
 
     /// <summary>Загружает историю из JSON-строки.</summary>
     /// <param name="json">Содержимое story.json v1.</param>
@@ -85,8 +99,5 @@ public sealed class StoryLoader
     /// Преобразует строковый id истории в Guid: валидный GUID используется как есть,
     /// иначе — детерминированный Guid (MD5 от строки), чтобы id был стабилен между загрузками.
     /// </summary>
-    private static Guid ResolveStoryId(string id)
-        => Guid.TryParse(id, out var guid)
-            ? guid
-            : new Guid(MD5.HashData(Encoding.UTF8.GetBytes(id)));
+    private static Guid ResolveStoryId(string id) => StoryIds.Resolve(id);
 }

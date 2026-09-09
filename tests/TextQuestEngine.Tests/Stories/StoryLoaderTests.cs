@@ -1,6 +1,7 @@
 using System.Text.Json;
 using TextQuestEngine.Stories.Loading;
 using TextQuestEngine.Stories.Model;
+using TextQuestEngine.Stories.Script;
 using Xunit;
 
 namespace TextQuestEngine.Tests.Stories;
@@ -91,6 +92,52 @@ public class StoryLoaderTests
     }
 
     /// <summary>
+    /// Load по расширению .story: файл разбирается сценариным парсером,
+    /// ошибка разбора приходит как StoryScriptException с координатами.
+    /// </summary>
+    [Fact]
+    public void Load_WithStoryExtension_ParsesScriptFormat()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"tqe-test-{Guid.NewGuid():N}.story");
+        try
+        {
+            File.WriteAllText(path, "story script-demo \"Скрипт\"\n\nn1:\n    Тело.\n    * Идти -> n1\n");
+
+            var story = _loader.Load(path);
+
+            Assert.Equal("script-demo", story.StringId);
+            Assert.Equal("Скрипт", story.Title);
+            Assert.Equal("n1", story.StartNodeId);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// Синтаксическая ошибка в .story-файле: StoryScriptException, в сообщении имя файла и место.
+    /// </summary>
+    [Fact]
+    public void Load_WithBrokenScript_ThrowsStoryScriptExceptionWithLocation()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"tqe-test-{Guid.NewGuid():N}.story");
+        try
+        {
+            File.WriteAllText(path, "n1:\n    * Выбор без цели\n");
+
+            var exception = Assert.Throws<StoryScriptException>(() => _loader.Load(path));
+
+            Assert.Contains(Path.GetFileName(path), exception.Message, StringComparison.Ordinal);
+            Assert.Equal(2, exception.Line);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
     /// Повреждённый JSON бросает JsonException.
     /// </summary>
     [Fact]
@@ -133,5 +180,56 @@ public class StoryLoaderTests
         // STJ упоминает в сообщении тип дискриминатора и неизвестное значение.
         Assert.Contains("discriminator", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("bogusType", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Составные условия all/any/not десериализуются рекурсивно, включая вложенность произвольной глубины.
+    /// </summary>
+    [Fact]
+    public void LoadFromJson_CompositeConditions_DeserializeRecursively()
+    {
+        const string json = """
+            {
+              "id": "demo", "title": "T", "author": "a", "startNodeId": "n1",
+              "nodes": {
+                "n1": {
+                  "title": "S", "body": "B",
+                  "choices": [
+                    {
+                      "label": "L", "target": "n2",
+                      "condition": {
+                        "$type": "all",
+                        "conditions": [
+                          { "$type": "flagIsSet", "flag": "lit" },
+                          {
+                            "$type": "any",
+                            "conditions": [
+                              { "$type": "hasItem", "item": "key" },
+                              { "$type": "not", "condition": { "$type": "varLt", "var": "fear", "value": 3 } }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "n2": { "title": "End", "body": "B", "choices": [] }
+              }
+            }
+            """;
+
+        var story = _loader.LoadFromJson(json);
+
+        var condition = story.Nodes["n1"].Choices[0].Condition;
+        var all = Assert.IsType<All>(condition);
+        var flagIsSet = Assert.IsType<FlagIsSet>(Assert.Single(all.Conditions, c => c is FlagIsSet));
+        Assert.Equal("lit", flagIsSet.Flag);
+
+        var any = Assert.IsType<Any>(Assert.Single(all.Conditions, c => c is Any));
+        var hasItem = Assert.IsType<HasItem>(Assert.Single(any.Conditions, c => c is HasItem));
+        Assert.Equal("key", hasItem.Item);
+
+        var not = Assert.IsType<Not>(Assert.Single(any.Conditions, c => c is Not));
+        Assert.Equal(3, Assert.IsType<VarLt>(not.Condition).Value);
     }
 }
