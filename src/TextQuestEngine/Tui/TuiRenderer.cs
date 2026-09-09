@@ -85,4 +85,13 @@ public sealed class TuiRenderer : IRenderer
 
         await _shell.ShowNodeAsync(node, state, ct);
     }
+
+    /// <inheritdoc/>
+    public async Task ShowEndingAsync(StoryDocument story, GameState state, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(state);
+
+        await _shell.ShowEndingAsync(story, state, ct);
+    }
 }

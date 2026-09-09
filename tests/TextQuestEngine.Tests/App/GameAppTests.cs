@@ -52,6 +52,13 @@ public class GameAppTests
 
         public int ShowCalls { get; private set; }
 
+        /// <summary>Делегат, вызываемый вместо экрана настроек (если задан).</summary>
+        public Func<EngineSettings, EngineSettings>? SettingsPlan { get; set; }
+
+        public int SettingsCalls { get; private set; }
+
+        public EngineSettings? LastSettingsRequest { get; private set; }
+
         public ScriptedMenu(params Func<IReadOnlyList<StoryEntry>, MainMenuChoice>[] plans)
             => _plans = new Queue<Func<IReadOnlyList<StoryEntry>, MainMenuChoice>>(plans);
 
@@ -62,6 +69,13 @@ public class GameAppTests
             ShowCalls++;
             return _plans.Dequeue()(stories);
         }
+
+        public EngineSettings ShowSettings(EngineSettings settings)
+        {
+            SettingsCalls++;
+            LastSettingsRequest = settings;
+            return SettingsPlan?.Invoke(settings) ?? settings;
+        }
     }
 
     private sealed class ScriptedRunner
@@ -69,6 +83,8 @@ public class GameAppTests
         private readonly Queue<Func<EngineResult>> _runs;
 
         public List<(string Title, string? Slot, bool Splash)> Calls { get; } = [];
+
+        public EngineSettings? LastSettings { get; private set; }
 
         public ScriptedRunner(params Func<EngineResult>[] runs)
             => _runs = new Queue<Func<EngineResult>>(runs);
@@ -78,9 +94,11 @@ public class GameAppTests
             CliOptions cli,
             StoryDocument story,
             string? initialSlot,
-            bool splash)
+            bool splash,
+            EngineSettings settings)
         {
             Calls.Add((story.Title, initialSlot, splash));
+            LastSettings = settings;
             return Task.FromResult(_runs.Dequeue()());
         }
     }
@@ -98,7 +116,7 @@ public class GameAppTests
                 stories => new MainMenuChoice.Play(stories[0], SlotToLoad: "autosave"),
                 _ => new MainMenuChoice.Exit());
             var runner = new ScriptedRunner(() => EngineResult.Finished, () => EngineResult.Quit);
-            var app = new GameApp(console, new CliOptions(StoryPath: null, SavesDir: savesDir), storiesRoot, menu, runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(StoryPath: null, SavesDir: savesDir), storiesRoot, menu, runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -128,7 +146,7 @@ public class GameAppTests
                 stories => new MainMenuChoice.Play(stories[0], null),
                 _ => new MainMenuChoice.Exit());
             var runner = new ScriptedRunner(() => EngineResult.Error);
-            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -155,7 +173,7 @@ public class GameAppTests
                 stories => new MainMenuChoice.Play(stories[0], null),
                 _ => new MainMenuChoice.Exit());
             var runner = new ScriptedRunner(() => throw new Exception("бум"));
-            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -180,7 +198,7 @@ public class GameAppTests
             var console = new TestConsole();
             var menu = new ScriptedMenu(stories => new MainMenuChoice.Play(stories[0], null));
             var runner = new ScriptedRunner(() => throw new InvalidOperationException("Cannot prompt: non-interactive console."));
-            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -206,7 +224,7 @@ public class GameAppTests
             var console = new TestConsole();
             var menu = new ScriptedMenu(_ => new MainMenuChoice.Exit());
             var runner = new ScriptedRunner();
-            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(null, savesDir), storiesRoot, menu, runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -232,7 +250,7 @@ public class GameAppTests
             var console = new TestConsole();
             var menu = new ScriptedMenu(_ => new MainMenuChoice.Exit());
             var runner = new ScriptedRunner(() => EngineResult.Finished);
-            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, menu, runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, menu, runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -257,7 +275,7 @@ public class GameAppTests
         {
             var console = new TestConsole();
             var runner = new ScriptedRunner(() => EngineResult.Error);
-            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -285,7 +303,7 @@ public class GameAppTests
         {
             var console = new TestConsole();
             var runner = new ScriptedRunner(() => EngineResult.Finished);
-            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -313,7 +331,7 @@ public class GameAppTests
         {
             var console = new TestConsole();
             var runner = new ScriptedRunner();
-            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runner.RunAsync);
+            var app = new GameApp(console, new CliOptions(storyPath, savesDir), storiesRoot, new ScriptedMenu(), runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -331,8 +349,7 @@ public class GameAppTests
     /// <summary>Прямой запуск с несуществующим файлом: код 1, сессия не стартует.</summary>
     [Fact]
     public async Task Run_DirectMode_MissingStory_Returns1()
-    {
-        var (storiesRoot, savesDir, storyPath) = TempDirs();
+    {        var (storiesRoot, savesDir, storyPath) = TempDirs();
         try
         {
             var console = new TestConsole();
@@ -342,7 +359,7 @@ public class GameAppTests
                 new CliOptions(Path.Combine(Path.GetDirectoryName(storyPath)!, "missing.json"), savesDir),
                 storiesRoot,
                 new ScriptedMenu(),
-                runner.RunAsync);
+                runSession: runner.RunAsync);
 
             var exitCode = await app.RunAsync();
 
@@ -373,7 +390,10 @@ public class GameAppTests
 
             console.Input.PushKey(ConsoleKey.Enter);      // сценарий «Демо»
             console.Input.PushKey(ConsoleKey.Enter);      // «Новая игра»
-            // Сессия: единственный узел без выборов -> Finished без ввода игрока.
+            // Сессия: единственный узел без выборов -> экран концовки.
+            console.Input.PushKey(ConsoleKey.DownArrow);  // титры: не-клавиша продолжения (игнорируется)
+            console.Input.PushKey(ConsoleKey.Enter);      // титры: «продолжить»
+            console.Input.PushKey(ConsoleKey.DownArrow);  // «Настройки»
             console.Input.PushKey(ConsoleKey.DownArrow);  // «Выход»
             console.Input.PushKey(ConsoleKey.Enter);
 
@@ -392,6 +412,63 @@ public class GameAppTests
         {
             Cleanup(storiesRoot);
         }
+    }
+
+    /// <summary>
+    /// Цикл меню: выбор «Настройки» -> экран настроек -> изменённые настройки сохраняются
+    /// в store и передаются следующей сессии.
+    /// </summary>
+    [Fact]
+    public async Task Run_MenuLoop_SettingsChoice_SavesAndUsesUpdatedSettings()
+    {
+        var (storiesRoot, savesDir, _) = TempDirs();
+        try
+        {
+            var console = new TestConsole();
+            var menu = new ScriptedMenu(
+                _ => new MainMenuChoice.Settings(),
+                stories => new MainMenuChoice.Play(stories[0], SlotToLoad: null),
+                _ => new MainMenuChoice.Exit())
+            {
+                // Экран настроек: выключаем машинку и меняем рамку.
+                SettingsPlan = settings => settings with
+                {
+                    TypewriterMsPerChar = 0,
+                    PanelBorderStyle = PanelBorderStyle.Heavy,
+                },
+            };
+            var runner = new ScriptedRunner(() => EngineResult.Quit);
+            var store = new RecordingSettingsStore(new EngineSettings());
+            var app = new GameApp(console, new CliOptions(StoryPath: null, SavesDir: savesDir), storiesRoot, menu, store, runner.RunAsync);
+
+            var exitCode = await app.RunAsync();
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal(1, menu.SettingsCalls);
+            var saved = Assert.Single(store.Saved);
+            Assert.Equal(0, saved.TypewriterMsPerChar);
+            Assert.Equal(PanelBorderStyle.Heavy, saved.PanelBorderStyle);
+            Assert.Equal(saved, runner.LastSettings);
+            Assert.Contains("Возврат в меню", console.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Cleanup(storiesRoot);
+        }
+    }
+
+    /// <summary>Хранилище-записыватель: фиксирует все сохранения.</summary>
+    private sealed class RecordingSettingsStore : ISettingsStore
+    {
+        private readonly EngineSettings _initial;
+
+        public RecordingSettingsStore(EngineSettings initial) => _initial = initial;
+
+        public List<EngineSettings> Saved { get; } = [];
+
+        public EngineSettings Load() => _initial;
+
+        public void Save(EngineSettings settings) => Saved.Add(settings);
     }
 
     private static int CountOccurrences(string text, string substring)

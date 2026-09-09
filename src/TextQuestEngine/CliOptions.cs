@@ -2,16 +2,17 @@ namespace TextQuestEngine;
 
 /// <summary>
 /// Разобранные аргументы командной строки. Поддерживаются: <c>--story &lt;path&gt;</c>,
-/// <c>--saves-dir &lt;path&gt;</c>, флаги <c>--no-typewriter</c>, <c>--plain</c>, <c>--help</c>.
-/// Все имена регистронезависимы (единая конвенция — раньше --story был case-sensitive,
-/// а --no-typewriter нет). Без <c>--story</c> открывается меню сценариев.
+/// <c>--saves-dir &lt;path&gt;</c>, <c>--settings &lt;path&gt;</c>, флаги <c>--no-typewriter</c>,
+/// <c>--plain</c>, <c>--help</c>. Все имена регистронезависимы (единая конвенция — раньше
+/// --story был case-sensitive, а --no-typewriter нет). Без <c>--story</c> открывается меню сценариев.
 /// </summary>
 public sealed record CliOptions(
     string? StoryPath,
     string SavesDir,
     bool NoTypewriter = false,
     bool Plain = false,
-    bool Help = false)
+    bool Help = false,
+    string? SettingsPath = null)
 {
     /// <summary>Разбирает аргументы; дефолт сохранений передаётся снаружи для тестируемости.</summary>
     /// <param name="args">Аргументы процесса.</param>
@@ -25,6 +26,7 @@ public sealed record CliOptions(
         var noTypewriter = false;
         var plain = false;
         var help = false;
+        string? settingsPath = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -54,6 +56,18 @@ public sealed record CliOptions(
 
                     break;
 
+                case "--settings":
+                    if (TryTakeValue(args, ref i, out var settingsValue))
+                    {
+                        settingsPath = settingsValue;
+                    }
+                    else
+                    {
+                        WarnMissingValue("--settings");
+                    }
+
+                    break;
+
                 case "--no-typewriter":
                     noTypewriter = true;
                     break;
@@ -76,7 +90,7 @@ public sealed record CliOptions(
             }
         }
 
-        return new CliOptions(storyPath, savesDir, noTypewriter, plain, help);
+        return new CliOptions(storyPath, savesDir, noTypewriter, plain, help, settingsPath);
     }
 
     private static bool TryTakeValue(string[] args, ref int index, out string value)

@@ -2,6 +2,7 @@ using System.Text;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using TextQuestEngine.Core;
+using TextQuestEngine.Input;
 using TextQuestEngine.Stories.Model;
 
 namespace TextQuestEngine.Rendering;
@@ -99,9 +100,40 @@ public sealed class SpectreConsoleRenderer : IRenderer
         return WriteNodePanelAsync(node, ct);
     }
 
+    /// <inheritdoc/>
+    public async Task ShowEndingAsync(StoryDocument story, GameState state, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(state);
+
+        await RuleAsync("- КОНЕЦ -", ct);
+
+        var grid = new Grid().AddColumn();
+        grid.AddRow(new Markup($"[bold yellow]{MarkupSanitizer.Escape(story.Title)}[/]"));
+        if (!string.IsNullOrWhiteSpace(story.Author))
+        {
+            grid.AddRow(new Markup($"[grey]{MarkupSanitizer.Escape(story.Author)}[/]"));
+        }
+
+        grid.AddRow(new Markup(string.Empty));
+        var endingTitle = story.Nodes.TryGetValue(state.CurrentNodeId, out var ending) ? ending.Title : state.CurrentNodeId;
+        grid.AddRow(new Markup($"Концовка: [bold]{MarkupSanitizer.Escape(endingTitle)}[/]"));
+        grid.AddRow(new Markup($"Посещено узлов: {state.Visited.Count} из {story.Nodes.Count}"));
+        grid.AddRow(new Markup(state.Inventory.Count == 0
+            ? "[grey]Инвентарь пуст[/]"
+            : "Инвентарь: " + MarkupSanitizer.Escape(string.Join(", ", state.Inventory))));
+
+        _console.Write(new Panel(grid) { Border = _border, Header = new PanelHeader("Титры") });
+        _console.Write(new Markup("[grey]Enter — продолжить[/]\n"));
+
+        ContinueKey.Wait(_console);
+    }
+
     /// <summary>
     /// Печатная машинка на уровне консоли: markup-теги учитываются (стиль видимых символов
     /// сохраняется обёрткой в активные теги), видимые символы — с задержкой.
+    /// Любая клавиша во время анимации пропускает её (остаток печатается мгновенно);
+    /// по завершении буфер ввода чистится — нажатия не «проскакивают» в меню выбора.
     /// </summary>
     private async Task WriteTypewriterAsync(string text, CancellationToken ct)
     {
@@ -121,9 +153,16 @@ public sealed class SpectreConsoleRenderer : IRenderer
             foreach (var ch in segment.Text)
             {
                 _console.Write(new Markup(MarkupTokenizer.Wrap(openTags, ch.ToString())));
+                if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                {
+                    msPerChar = 0;
+                }
+
                 msPerChar = await DelayAsync(msPerChar, ct);
             }
         }
+
+        DrainAfterTypewriter();
     }
 
     /// <summary>
@@ -177,10 +216,29 @@ public sealed class SpectreConsoleRenderer : IRenderer
                     // стилизованный текст не терял стиль при перерисовке панели.
                     styledBuffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
                     context.UpdateTarget(CreateBodyPanel(new Markup(styledBuffer.ToString())));
+                    if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                    {
+                        msPerChar = 0;
+                    }
+
                     msPerChar = await DelayAsync(msPerChar, ct);
                 }
             }
         });
+
+        DrainAfterTypewriter();
+    }
+
+    /// <summary>
+    /// Чистит буфер после анимации — но только если анимация вообще работала с задержкой
+    /// (мгновенный режим — это тесты: их пушнутые клавиши не должны вычитываться).
+    /// </summary>
+    private void DrainAfterTypewriter()
+    {
+        if (_options.TypewriterMsPerChar > 0)
+        {
+            ConsoleInputBuffer.Drain(_console);
+        }
     }
 
     private Panel CreateBodyPanel(IRenderable content) => new(content) { Border = _border };

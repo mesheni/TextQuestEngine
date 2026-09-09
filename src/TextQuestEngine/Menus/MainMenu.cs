@@ -15,6 +15,9 @@ public abstract record MainMenuChoice
     /// <param name="Story">Выбранный сценарий.</param>
     /// <param name="SlotToLoad">Слот «Продолжить» (сохранение этого же сценария), либо <c>null</c> — новая игра.</param>
     public sealed record Play(StoryEntry Story, string? SlotToLoad) : MainMenuChoice;
+
+    /// <summary>Открыть настройки движка.</summary>
+    public sealed record Settings : MainMenuChoice;
 }
 
 /// <summary>Главное меню: список сценариев → «Новая игра / Продолжить / Назад».</summary>
@@ -24,6 +27,9 @@ public interface IMainMenu
     /// <param name="stories">Доступные сценарии.</param>
     /// <param name="listSlots">Слоты сохранений конкретного сценария (привязка сохранений к сценариям).</param>
     MainMenuChoice Show(IReadOnlyList<StoryEntry> stories, Func<StoryDocument, IReadOnlyList<string>> listSlots);
+
+    /// <summary>Показывает экран настроек; возвращает обновлённые настройки (сохраняет вызывающий).</summary>
+    EngineSettings ShowSettings(EngineSettings settings);
 }
 
 /// <summary>
@@ -64,10 +70,14 @@ public sealed class MainMenu : IMainMenu
             var prompt = new SelectionPrompt<StoryOption>()
                 .Title("[bold yellow]Выберите сценарий[/]")
                 .PageSize(12);
-            prompt.UseConverter(option => option.IsExit
-                ? "[red]Выход[/]"
-                : FormatStory(option.Entry!, slotCounts[option.Entry!]));
+            prompt.UseConverter(option => option switch
+            {
+                _ when option.IsExit => "[red]Выход[/]",
+                _ when option.IsSettings => "[grey]Настройки[/]",
+                _ => FormatStory(option.Entry!, slotCounts[option.Entry!]),
+            });
             prompt.AddChoices(stories.Select(story => new StoryOption(story)));
+            prompt.AddChoices(new StoryOption(null, IsSettings: true));
             prompt.AddChoices(new StoryOption(null));
             prompt.CancelResult = () => null!;
 
@@ -77,6 +87,11 @@ public sealed class MainMenu : IMainMenu
                 return new MainMenuChoice.Exit();
             }
 
+            if (selected.IsSettings)
+            {
+                return new MainMenuChoice.Settings();
+            }
+
             var play = ShowScenarioMenu(selected.Entry!, listSlots);
             if (play is not null)
             {
@@ -84,6 +99,89 @@ public sealed class MainMenu : IMainMenu
             }
 
             // «Назад» из подменю сценария — снова список сценариев.
+        }
+    }
+
+    /// <inheritdoc/>
+    public EngineSettings ShowSettings(EngineSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var current = settings;
+        while (true)
+        {
+            var prompt = new SelectionPrompt<SettingsOption>()
+                .Title("[bold yellow]Настройки[/]")
+                .PageSize(8);
+            prompt.UseConverter(option => option.IsBack ? BackLabel : option.Describe(current));
+            prompt.AddChoices(
+                new SettingsOption(
+                    s => $"Печатная машинка: {(s.TypewriterMsPerChar > 0 ? "вкл" : "[red]выкл[/]")}",
+                    s => s with { TypewriterMsPerChar = s.TypewriterMsPerChar > 0 ? 0 : 12 }),
+                new SettingsOption(
+                    s => $"Скорость печатной машинки: {DescribeSpeed(s.TypewriterMsPerChar)}",
+                    s => s with { TypewriterMsPerChar = CycleTypewriterSpeed(s.TypewriterMsPerChar) }),
+                new SettingsOption(
+                    s => $"Стиль рамки: {DescribeBorder(s.PanelBorderStyle)}",
+                    s => s with { PanelBorderStyle = NextBorder(s.PanelBorderStyle) }),
+                new SettingsOption());
+            prompt.CancelResult = () => null!;
+
+            var selected = _console.Prompt(prompt);
+            if (selected is null || selected.IsBack)
+            {
+                return current;
+            }
+
+            current = selected.Apply(current);
+            // Цикл: изменение применяется сразу, «Назад» возвращает накопленный результат.
+        }
+    }
+
+    private static string DescribeSpeed(int msPerChar)
+        => msPerChar <= 0 ? "[grey]— (машинка выключена)[/]" : $"{msPerChar} мс/символ";
+
+    /// <summary>Цикл пресетов скорости: 12 → 6 → 3 → 20 → 12; выключенная машинка включается на 12.</summary>
+    private static int CycleTypewriterSpeed(int current)
+        => current switch
+        {
+            <= 0 => 12,
+            >= 20 => 12,
+            >= 12 => 6,
+            >= 6 => 3,
+            _ => 20,
+        };
+
+    private static string DescribeBorder(PanelBorderStyle border) => border switch
+    {
+        PanelBorderStyle.Rounded => "скруглённая",
+        PanelBorderStyle.Double => "двойная",
+        PanelBorderStyle.Single => "одинарная",
+        PanelBorderStyle.Heavy => "жирная",
+        PanelBorderStyle.None => "нет",
+        _ => "скруглённая",
+    };
+
+    private static PanelBorderStyle NextBorder(PanelBorderStyle border) => border switch
+    {
+        PanelBorderStyle.Rounded => PanelBorderStyle.Double,
+        PanelBorderStyle.Double => PanelBorderStyle.Single,
+        PanelBorderStyle.Single => PanelBorderStyle.Heavy,
+        PanelBorderStyle.Heavy => PanelBorderStyle.None,
+        _ => PanelBorderStyle.Rounded,
+    };
+
+    /// <summary>Опция экрана настроек: подпись от текущих настроек + применяемое изменение.</summary>
+    private sealed record SettingsOption(
+        Func<EngineSettings, string>? Describe,
+        Func<EngineSettings, EngineSettings> Apply)
+    {
+        public bool IsBack => Describe is null;
+
+        /// <summary>Опция «Назад».</summary>
+        public SettingsOption()
+            : this(null, s => s)
+        {
         }
     }
 
@@ -160,10 +258,11 @@ public sealed class MainMenu : IMainMenu
             _ => "сохранений",
         };
 
-    /// <summary>Опция списка сценариев; <c>null</c> в <see cref="Entry"/> — «Выход».</summary>
-    private sealed record StoryOption(StoryEntry? Entry)
+    /// <summary>Опция списка сценариев; <c>null</c> в <see cref="Entry"/> — «Выход»,
+    /// либо пункт «Настройки» (без сценария).</summary>
+    private sealed record StoryOption(StoryEntry? Entry, bool IsSettings = false)
     {
-        public bool IsExit => Entry is null;
+        public bool IsExit => Entry is null && !IsSettings;
     }
 
     /// <summary>Опция списка слотов; <c>null</c> в <see cref="Slot"/> — «Назад».</summary>

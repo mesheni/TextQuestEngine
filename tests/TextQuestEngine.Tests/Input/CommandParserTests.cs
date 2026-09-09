@@ -150,5 +150,11 @@ public class CommandParserTests
             Log.Add($"NODE:{node.Id}");
             return Task.CompletedTask;
         }
+
+        public Task ShowEndingAsync(StoryDocument story, GameState state, CancellationToken ct)
+        {
+            Log.Add("ENDING");
+            return Task.CompletedTask;
+        }
     }
 }

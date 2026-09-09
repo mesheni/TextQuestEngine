@@ -84,7 +84,8 @@ public sealed class Engine : IEngine
 
             if (surviving.Count == 0)
             {
-                await _renderer.RuleAsync("- END -", _ct);
+                // Экран концовки с титрами; ожидание «продолжить» — внутри рендерера.
+                await _renderer.ShowEndingAsync(_story, State, _ct);
                 return EngineResult.Finished;
             }
 

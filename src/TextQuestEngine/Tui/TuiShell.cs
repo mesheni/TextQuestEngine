@@ -2,6 +2,7 @@ using System.Text;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using TextQuestEngine.Core;
+using TextQuestEngine.Input;
 using TextQuestEngine.Rendering;
 using TextQuestEngine.Stories.Model;
 
@@ -144,13 +145,70 @@ public sealed class TuiShell
                 buffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
                 _bodyMarkup = buffer.ToString();
                 Refresh();
+                if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                {
+                    msPerChar = 0;
+                }
+
                 msPerChar = await TypewriterDelay.DelayAsync(msPerChar, ct);
             }
         }
 
-        // Финальный рендер полного тела (в т.ч. при тихой отмене токена).
+        // Нажатия во время анимации не должны «проскакивать» в меню выбора (см. README).
+        if (_options.TypewriterMsPerChar > 0)
+        {
+            ConsoleInputBuffer.Drain(_console);
+        }
+
+        // Финальный рендер полного тела (в т.ч. при тихой отмене токена и пропуске).
         _bodyMarkup = node.Body;
         Refresh();
+    }
+
+    /// <summary>
+    /// Экран концовки: титры в body-регионе, подсказка в футере, ожидание клавиши
+    /// «продолжить» (Enter/Space/Esc). Исчерпание ввода (headless/тесты) — продолжить сразу.
+    /// </summary>
+    public async Task ShowEndingAsync(StoryDocument story, GameState state, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(state);
+
+        _messageLog.Clear();
+        _shownNodeId = string.Empty;
+        _bodyTitle = "Конец истории";
+        _bodyMarkup = BuildEndingMarkup(story, state);
+        SetState(state);
+        SetFooter(new Panel(new Markup("[grey]Enter — продолжить[/]"))
+        {
+            Border = _border,
+            Header = new PanelHeader("Титры"),
+        });
+
+        await Task.Run(() => ContinueKey.Wait(_console), ct);
+    }
+
+    private static string BuildEndingMarkup(StoryDocument story, GameState state)
+    {
+        var endingTitle = story.Nodes.TryGetValue(state.CurrentNodeId, out var ending)
+            ? ending.Title
+            : state.CurrentNodeId;
+        var lines = new List<string>
+        {
+            $"[bold yellow]{MarkupSanitizer.Escape(story.Title)}[/]",
+        };
+        if (!string.IsNullOrWhiteSpace(story.Author))
+        {
+            lines.Add($"[grey]{MarkupSanitizer.Escape(story.Author)}[/]");
+        }
+
+        lines.Add(string.Empty);
+        lines.Add($"Концовка: [bold]{MarkupSanitizer.Escape(endingTitle)}[/]");
+        lines.Add($"Посещено узлов: {state.Visited.Count} из {story.Nodes.Count}");
+        lines.Add(state.Inventory.Count == 0
+            ? "[grey]Инвентарь пуст[/]"
+            : "Инвентарь: " + MarkupSanitizer.Escape(string.Join(", ", state.Inventory)));
+        return string.Join("\n", lines);
     }
 
     /// <summary>Обновляет состояние для sidebar-региона (инвентарь/переменные).</summary>

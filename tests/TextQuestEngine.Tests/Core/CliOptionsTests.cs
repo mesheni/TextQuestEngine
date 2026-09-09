@@ -95,4 +95,20 @@ public class CliOptionsTests
         Assert.True(cli.NoTypewriter);
         Assert.True(cli.Plain);
     }
+
+    [Fact]
+    public void Parse_SettingsPath_IsSetAndCaseInsensitive()
+    {
+        var cli = Parse("--Settings", "my/settings.json");
+
+        Assert.Equal("my/settings.json", cli.SettingsPath);
+    }
+
+    [Fact]
+    public void Parse_TrailingSettingsWithoutValue_LeavesPathNull()
+    {
+        var cli = Parse("--settings");
+
+        Assert.Null(cli.SettingsPath);
+    }
 }

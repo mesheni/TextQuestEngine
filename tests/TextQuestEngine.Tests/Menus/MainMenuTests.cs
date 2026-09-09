@@ -1,4 +1,5 @@
 using Spectre.Console.Testing;
+using TextQuestEngine.Core;
 using TextQuestEngine.Menus;
 using TextQuestEngine.Stories.Loading;
 using TextQuestEngine.Stories.Model;
@@ -89,6 +90,7 @@ public class MainMenuTests
         console.Input.PushKey(ConsoleKey.Enter);      // выбрать сценарий
         console.Input.PushKey(ConsoleKey.DownArrow);  // «Назад» (подменю без сохранений: 2 пункта)
         console.Input.PushKey(ConsoleKey.Enter);
+        console.Input.PushKey(ConsoleKey.DownArrow);  // «Настройки» (новый пункт перед «Выходом»)
         console.Input.PushKey(ConsoleKey.DownArrow);  // «Выход» в списке сценариев
         console.Input.PushKey(ConsoleKey.Enter);
 
@@ -126,5 +128,72 @@ public class MainMenuTests
 
         var play = Assert.IsType<MainMenuChoice.Play>(choice);
         Assert.Null(play.SlotToLoad);
+    }
+
+    /// <summary>Пункт «Настройки» в списке сценариев возвращает MainMenuChoice.Settings.</summary>
+    [Fact]
+    public void Show_SettingsOption_ReturnsSettingsChoice()
+    {
+        var (menu, console) = CreateMenu();
+        console.Input.PushKey(ConsoleKey.DownArrow);  // «Настройки» (перед «Выход»)
+        console.Input.PushKey(ConsoleKey.Enter);
+
+        var choice = menu.Show([Entry("Фонарь")], _ => NoSlots);
+
+        Assert.IsType<MainMenuChoice.Settings>(choice);
+    }
+
+    /// <summary>Экран настроек: переключение печатной машинки вкл/выкл, «Назад» возвращает накопленное.</summary>
+    [Fact]
+    public void ShowSettings_ToggleTypewriterThenBack_ReturnsUpdatedSettings()
+    {
+        var (menu, console) = CreateMenu();
+        console.Input.PushKey(ConsoleKey.Enter);      // переключить машинку (вкл -> выкл)
+        console.Input.PushKey(ConsoleKey.DownArrow);  // ┐
+        console.Input.PushKey(ConsoleKey.DownArrow);  // │ до «Назада»
+        console.Input.PushKey(ConsoleKey.DownArrow);  // ┘
+        console.Input.PushKey(ConsoleKey.Enter);
+
+        var updated = menu.ShowSettings(new EngineSettings(TypewriterMsPerChar: 12));
+
+        Assert.Equal(0, updated.TypewriterMsPerChar);
+        Assert.Contains("Печатная машинка", console.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Скорость печатной машинки циклится по пресетам; стиль рамки — по стилям.
+    /// После каждого изменения курсор сбрасывается на первый пункт.</summary>
+    [Fact]
+    public void ShowSettings_CycleSpeedAndBorder_AppliesSequentialChanges()
+    {
+        var (menu, console) = CreateMenu();
+        console.Input.PushKey(ConsoleKey.DownArrow);  // «Скорость»
+        console.Input.PushKey(ConsoleKey.Enter);      // 12 -> 6
+        console.Input.PushKey(ConsoleKey.DownArrow);  // снова «Скорость»
+        console.Input.PushKey(ConsoleKey.Enter);      // 6 -> 3
+        console.Input.PushKey(ConsoleKey.DownArrow);  // «Стиль рамки»
+        console.Input.PushKey(ConsoleKey.DownArrow);
+        console.Input.PushKey(ConsoleKey.Enter);      // скруглённая -> двойная
+        console.Input.PushKey(ConsoleKey.DownArrow);  // ┐
+        console.Input.PushKey(ConsoleKey.DownArrow);  // │ до «Назада»
+        console.Input.PushKey(ConsoleKey.DownArrow);  // ┘
+        console.Input.PushKey(ConsoleKey.Enter);
+
+        var updated = menu.ShowSettings(new EngineSettings(TypewriterMsPerChar: 12));
+
+        Assert.Equal(3, updated.TypewriterMsPerChar);
+        Assert.Equal(TextQuestEngine.Core.PanelBorderStyle.Double, updated.PanelBorderStyle);
+    }
+
+    /// <summary>Escape на экране настроек — выход без изменений.</summary>
+    [Fact]
+    public void ShowSettings_Escape_ReturnsOriginalSettings()
+    {
+        var (menu, console) = CreateMenu();
+        console.Input.PushKey(ConsoleKey.Escape);
+
+        var original = new EngineSettings(TypewriterMsPerChar: 20);
+        var updated = menu.ShowSettings(original);
+
+        Assert.Equal(original, updated);
     }
 }

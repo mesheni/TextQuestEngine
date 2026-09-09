@@ -51,10 +51,10 @@ public class EngineTests
     }
 
     /// <summary>
-    /// Терминальный узел без выборов: результат Finished, END-маркер отрендерен.
+    /// Терминальный узел без выборов: результат Finished, показан экран концовки с титрами.
     /// </summary>
     [Fact]
-    public async Task RunAsync_TerminalNode_ReturnsFinishedAndRendersEndMarker()
+    public async Task RunAsync_TerminalNode_ReturnsFinishedAndShowsEnding()
     {
         var story = new StoryDocument(
             Guid.NewGuid(),
@@ -72,7 +72,8 @@ public class EngineTests
         var result = await engine.RunAsync();
 
         Assert.Equal(EngineResult.Finished, result);
-        Assert.Contains("RULE:- END -", renderer.Log);
+        Assert.Contains("ENDING:Test:n1", renderer.Log);
+        Assert.DoesNotContain(renderer.Log, entry => entry.StartsWith("RULE:", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -331,6 +332,12 @@ public class EngineTests
         public Task NodePanelAsync(Node node, GameState state, CancellationToken ct)
         {
             Log.Add($"NODE:{node.Id}");
+            return Task.CompletedTask;
+        }
+
+        public Task ShowEndingAsync(StoryDocument story, GameState state, CancellationToken ct)
+        {
+            Log.Add($"ENDING:{story.Title}:{state.CurrentNodeId}");
             return Task.CompletedTask;
         }
     }

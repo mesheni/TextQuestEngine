@@ -21,18 +21,24 @@ public static class GameSession
     /// <param name="story">Сценарий.</param>
     /// <param name="initialSlot">Слот «Продолжить»: до первого ввода игрока подаётся Load(слот).</param>
     /// <param name="splash">Показывать сплэш с ожиданием клавиши (прямой запуск без меню).</param>
+    /// <param name="settings">Пользовательские настройки движка; CLI-флаги перекрывают их на этот запуск.</param>
     public static async Task<EngineResult> RunAsync(
         IAnsiConsole console,
         CliOptions cli,
         StoryDocument story,
         string? initialSlot,
-        bool splash)
+        bool splash,
+        EngineSettings settings)
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(cli);
         ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(settings);
 
-        var options = new RendererOptions(TypewriterMsPerChar: cli.NoTypewriter ? 0 : 12);
+        // Приоритет: CLI > настройки > дефолты. --no-typewriter действует только на этот запуск.
+        var options = new RendererOptions(
+            TypewriterMsPerChar: cli.NoTypewriter ? 0 : settings.TypewriterMsPerChar,
+            PanelBorderStyle: settings.PanelBorderStyle);
         var saveManager = new SaveManager(cli.SavesDir, story.StringId, story.Id.ToString());
 
         if (cli.Plain)

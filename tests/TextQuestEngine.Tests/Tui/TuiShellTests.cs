@@ -48,6 +48,31 @@ public class TuiShellTests
         Assert.Contains("Посещено узлов", console.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Экран концовки в TUI: титры в body, «продолжить» в футере; исчерпание ввода —
+    /// продолжить сразу (headless).
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_ShowEnding_RendersCreditsAndProceedsWhenInputExhausted()
+    {
+        var (shell, console) = CreateShell();
+        var story = new StoryDocument(
+            Guid.NewGuid(), "Фонарь", "Демо", "end",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["end"] = new Node("end", "Побег", "Свобода.", []),
+            });
+
+        await shell.RunAsync(async () =>
+        {
+            await shell.ShowEndingAsync(story, GameState.Initial("end").MarkVisited("end"), default);
+        });
+
+        Assert.Contains("Конец истории", console.Output, StringComparison.Ordinal);
+        Assert.Contains("Побег", console.Output, StringComparison.Ordinal);
+        Assert.Contains("Enter — продолжить", console.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RunAsync_SetStory_RendersTitleAndAuthorInHeader()
     {

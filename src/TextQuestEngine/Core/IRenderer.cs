@@ -26,4 +26,10 @@ public interface IRenderer
 
     /// <summary>Выводит панель узла: заголовок, текст повествования и доступные выборы.</summary>
     Task NodePanelAsync(Node node, GameState state, CancellationToken ct);
+
+    /// <summary>
+    /// Показывает экран концовки (титры: название, автор, финальная сцена, статистика) и ждёт
+    /// клавишу «продолжить» (Enter/Space/Esc); реализация сама обрабатывает ввод.
+    /// </summary>
+    Task ShowEndingAsync(StoryDocument story, GameState state, CancellationToken ct);
 }

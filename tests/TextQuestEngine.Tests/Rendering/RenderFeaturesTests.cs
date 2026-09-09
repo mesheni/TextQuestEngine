@@ -114,4 +114,76 @@ public class RenderFeaturesTests
         // Первый символ записан до отмены; остаток — мгновенно после отмены; OCE наружу не вышел.
         Assert.Contains("abcdef", console.Output, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Нажатия во время анимации: любая клавиша пропускает печатную машинку (полное тело
+    /// выведено), буфер после анимации чист — клавиши не «проскакивают» в меню выбора.
+    /// </summary>
+    [Fact]
+    public async Task NodePanelAsync_KeysPressedDuringTypewriter_SkipAnimationAndDrainBuffer()
+    {
+        var console = new TestConsole();
+        const string body = "Длинный текст сцены для эффекта печатной машинки.";
+        var renderer = CreateRenderer(console, new RendererOptions(TypewriterMsPerChar: 5));
+
+        console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+        console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+        console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+
+        await renderer.NodePanelAsync(Node(body), GameState.Initial("n1"), default);
+
+        Assert.Contains(body, console.Output, StringComparison.Ordinal);
+        Assert.False(console.Input.IsKeyAvailable(), "буфер должен быть чист после анимации");
+    }
+
+    /// <summary>
+    /// Экран концовки: титры (название, концовка, статистика) в выводе; без нажатий —
+    /// не блокируется (headless), с нажатой не-клавишей продолжения — ждёт Enter.
+    /// </summary>
+    [Fact]
+    public async Task ShowEndingAsync_RendersCredits_WaitsForContinueKey()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console);
+        var story = new StoryDocument(
+            Guid.NewGuid(), "Фонарь", "Демо", "end",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["end"] = new Node("end", "Побег", "Свобода.", []),
+            });
+        var state = GameState.Initial("end").MarkVisited("end").AddItem("lantern");
+
+        // Не-клавиша продолжения: Q игнорируется, Enter — «продолжить».
+        console.Input.PushKey(new ConsoleKeyInfo('q', ConsoleKey.Q, false, false, false));
+        console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+
+        await renderer.ShowEndingAsync(story, state, default);
+
+        Assert.Contains("Фонарь", console.Output, StringComparison.Ordinal);
+        Assert.Contains("Побег", console.Output, StringComparison.Ordinal);
+        Assert.Contains("Концовка", console.Output, StringComparison.Ordinal);
+        Assert.Contains("Посещено узлов: 1 из 1", console.Output, StringComparison.Ordinal);
+        Assert.Contains("lantern", console.Output, StringComparison.Ordinal);
+        Assert.False(console.Input.IsKeyAvailable(), "обе клавиши должны быть вычитаны");
+    }
+
+    /// <summary>
+    /// Экран концовки с исчерпанным вводом (headless): сразу продолжить, без зависания.
+    /// </summary>
+    [Fact]
+    public async Task ShowEndingAsync_NoInputAvailable_ProceedsImmediately()
+    {
+        var console = new TestConsole();
+        var renderer = CreateRenderer(console);
+        var story = new StoryDocument(
+            Guid.NewGuid(), "T", "", "end",
+            new Dictionary<string, Node>(StringComparer.Ordinal)
+            {
+                ["end"] = new Node("end", "Финал", "Тело.", []),
+            });
+
+        await renderer.ShowEndingAsync(story, GameState.Initial("end"), default);
+
+        Assert.Contains("Финал", console.Output, StringComparison.Ordinal);
+    }
 }

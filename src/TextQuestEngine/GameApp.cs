@@ -21,7 +21,9 @@ public sealed class GameApp
     private readonly CliOptions _cli;
     private readonly string _storiesRoot;
     private readonly IMainMenu _menu;
+    private readonly ISettingsStore _settingsStore;
     private readonly SessionRunner _runSession;
+    private EngineSettings _settings;
 
     /// <summary>Запускает одну игровую сессию (see <see cref="GameSession.RunAsync"/>).</summary>
     public delegate Task<EngineResult> SessionRunner(
@@ -29,25 +31,30 @@ public sealed class GameApp
         CliOptions cli,
         StoryDocument story,
         string? initialSlot,
-        bool splash);
+        bool splash,
+        EngineSettings settings);
 
     /// <summary>Создаёт приложение.</summary>
     /// <param name="console">Консоль Spectre.</param>
     /// <param name="cli">Опции командной строки.</param>
     /// <param name="storiesRoot">Корень историй для меню (конвенция stories/&lt;Name&gt;/story.story).</param>
     /// <param name="menu">Главное меню (инъекция для тестов).</param>
+    /// <param name="settingsStore">Хранилище настроек (инъекция для тестов; по умолчанию — без сохранения).</param>
     /// <param name="runSession">Раннер сессий (инъекция для тестов; по умолчанию <see cref="GameSession"/>).</param>
     public GameApp(
         IAnsiConsole console,
         CliOptions cli,
         string storiesRoot,
         IMainMenu menu,
+        ISettingsStore? settingsStore = null,
         SessionRunner? runSession = null)
     {
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _cli = cli ?? throw new ArgumentNullException(nameof(cli));
         _storiesRoot = storiesRoot ?? throw new ArgumentNullException(nameof(storiesRoot));
         _menu = menu ?? throw new ArgumentNullException(nameof(menu));
+        _settingsStore = settingsStore ?? new NullSettingsStore();
+        _settings = _settingsStore.Load();
         _runSession = runSession ?? GameSession.RunAsync;
     }
 
@@ -95,7 +102,7 @@ public sealed class GameApp
         EngineResult result;
         try
         {
-            result = await _runSession(_console, _cli, story, initialSlot: null, splash: true);
+            result = await _runSession(_console, _cli, story, initialSlot: null, splash: true, _settings);
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("non-interactive", StringComparison.Ordinal))
         {
@@ -167,11 +174,23 @@ public sealed class GameApp
                 return 0;
             }
 
+            if (choice is MainMenuChoice.Settings)
+            {
+                var updated = _menu.ShowSettings(_settings);
+                if (updated != _settings)
+                {
+                    _settings = updated;
+                    _settingsStore.Save(updated);
+                }
+
+                continue;
+            }
+
             var play = (MainMenuChoice.Play)choice;
             var result = EngineResult.Error;
             try
             {
-                result = await _runSession(_console, _cli, play.Story.Story, play.SlotToLoad, splash: false);
+                result = await _runSession(_console, _cli, play.Story.Story, play.SlotToLoad, splash: false, _settings);
             }
             catch (InvalidOperationException ex) when (ex.Message.Contains("non-interactive", StringComparison.Ordinal))
             {
