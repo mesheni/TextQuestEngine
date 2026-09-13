@@ -48,9 +48,10 @@ public class CliOptionsTests
     [Fact]
     public void Parse_Flags_SetCorrespondingOptions()
     {
-        var cli = Parse("--no-typewriter", "--plain");
+        var cli = Parse("--no-typewriter", "--no-audio", "--plain");
 
         Assert.True(cli.NoTypewriter);
+        Assert.True(cli.NoAudio);
         Assert.True(cli.Plain);
     }
 

@@ -95,7 +95,8 @@ public class GameAppTests
             StoryDocument story,
             string? initialSlot,
             bool splash,
-            EngineSettings settings)
+            EngineSettings settings,
+            string? storyDir)
         {
             Calls.Add((story.Title, initialSlot, splash));
             LastSettings = settings;

@@ -63,7 +63,7 @@ public sealed class StoryCatalog
             try
             {
                 var story = loader.Load(storyPath);
-                var report = validator.Validate(story);
+                var report = validator.Validate(story, dir);
                 if (report.HasErrors)
                 {
                     var firstError = report.Errors.First(error => error.Level == ValidationErrorLevel.Error);

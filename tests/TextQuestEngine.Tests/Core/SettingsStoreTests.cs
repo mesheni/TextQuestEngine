@@ -16,12 +16,39 @@ public class SettingsStoreTests
         try
         {
             var store = new JsonSettingsStore(path);
-            var settings = new EngineSettings(TypewriterMsPerChar: 3, PanelBorderStyle: TextQuestEngine.Core.PanelBorderStyle.Heavy);
+            var settings = new EngineSettings(
+                TypewriterMsPerChar: 3,
+                PanelBorderStyle: TextQuestEngine.Core.PanelBorderStyle.Heavy,
+                AudioEnabled: false,
+                MusicVolume: 45,
+                SoundVolume: 100);
 
             store.Save(settings);
             var loaded = store.Load();
 
             Assert.Equal(settings, loaded);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Старый settings.json без аудио-полей: недостающие поля — дефолты (не сбой).</summary>
+    [Fact]
+    public void JsonSettingsStore_LegacyFileWithoutAudioFields_FillsDefaults()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"tqe-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """{"typewriterMsPerChar": 6}""");
+
+            var loaded = new JsonSettingsStore(path).Load();
+
+            Assert.Equal(6, loaded.TypewriterMsPerChar);
+            Assert.True(loaded.AudioEnabled);
+            Assert.Equal(70, loaded.MusicVolume);
+            Assert.Equal(80, loaded.SoundVolume);
         }
         finally
         {

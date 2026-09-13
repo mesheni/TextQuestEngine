@@ -5,7 +5,6 @@ using TextQuestEngine.Core;
 using TextQuestEngine.Input;
 using TextQuestEngine.Rendering;
 using TextQuestEngine.Stories.Model;
-
 namespace TextQuestEngine.Tui;
 
 /// <summary>
@@ -24,6 +23,7 @@ public sealed class TuiShell
     private readonly IAnsiConsole _console;
     private readonly RendererOptions _options;
     private readonly BoxBorder _border;
+    private readonly IAssetLocator? _assetLocator;
     private readonly List<string> _messageLog = [];
 
     private Layout? _root;
@@ -31,17 +31,23 @@ public sealed class TuiShell
     private string _headerMarkup = string.Empty;
     private string _shownNodeId = string.Empty;
     private string _bodyTitle = string.Empty;
-    private string _bodyMarkup = string.Empty;
+    private IReadOnlyList<SceneBlock> _blocks = Array.Empty<SceneBlock>();
+    private int _progress;
+    private string _partial = string.Empty;
+    private string _accentColor = SceneComposer.DefaultAccent;
+    private Style? _accentStyle;
     private GameState? _state;
     private IRenderable _footer = new Markup(string.Empty);
 
     /// <summary>Создаёт шелл над консолью Spectre.</summary>
     /// <param name="console">Консоль (в тестах — <c>TestConsole</c>).</param>
     /// <param name="options">Настройки рендеринга.</param>
-    public TuiShell(IAnsiConsole console, RendererOptions options)
+    /// <param name="assetLocator">Локатор ассетов истории; <c>null</c> — арты рендерятся заглушками.</param>
+    public TuiShell(IAnsiConsole console, RendererOptions options, IAssetLocator? assetLocator = null)
     {
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _assetLocator = assetLocator;
         _border = options.PanelBorderStyle switch
         {
             Core.PanelBorderStyle.Rounded => BoxBorder.Rounded,
@@ -104,13 +110,29 @@ public sealed class TuiShell
     /// узла (Look/Save/Help — движок перерисовывает узел после каждой команды) рендерится
     /// мгновенно: печатная машинка включается только при переходе на другой узел.
     /// Журнал сообщений очищается тоже только при смене узла.
+    /// Сцена узла: текстовые блоки печатаются посимвольно, арты — появляются целиком;
+    /// @theme-директива узла перекрашивает рамку панели (тема держится до следующей).
     /// </summary>
-    public async Task ShowNodeAsync(Node node, GameState state, CancellationToken ct)
+    public async Task ShowNodeAsync(Node node, StoryDocument story, GameState state, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(story);
 
-        // Ранняя синхронная валидация тела (как в SpectreConsoleRenderer).
-        _ = new Markup(node.Body);
+        var scene = SceneComposer.Compose(node, story, _assetLocator, StyleParsing.IsValid);
+        if (scene.ThemeName is not null)
+        {
+            _accentColor = SceneComposer.ResolveAccent(scene.ThemeName);
+            _accentStyle = StyleParsing.TryParse(_accentColor);
+        }
+
+        // Ранняя синхронная валидация всех текстовых блоков (как в SpectreConsoleRenderer).
+        foreach (var block in scene.Blocks)
+        {
+            if (block is SceneText text)
+            {
+                _ = new Markup(text.Markup);
+            }
+        }
 
         var isNewNode = !string.Equals(_shownNodeId, node.Id, StringComparison.Ordinal);
         if (isNewNode)
@@ -121,37 +143,57 @@ public sealed class TuiShell
 
         _bodyTitle = node.Title;
         _state = state;
+        _blocks = scene.Blocks;
 
         var msPerChar = _options.TypewriterMsPerChar;
         if (msPerChar == 0 || !isNewNode)
         {
-            _bodyMarkup = node.Body;
+            _progress = _blocks.Count;
+            _partial = string.Empty;
             Refresh();
             return;
         }
 
+        _progress = 0;
+        _partial = string.Empty;
         var openTags = new List<string>();
         var buffer = new StringBuilder();
-        foreach (var segment in MarkupTokenizer.Tokenize(node.Body))
+        foreach (var block in scene.Blocks)
         {
-            if (segment.IsTag)
+            if (block is SceneArt)
             {
-                MarkupTokenizer.UpdateTagStack(openTags, segment.Text);
+                // Арт появляется целиком (поблочно, не посимвольно).
+                _progress++;
+                Refresh();
                 continue;
             }
 
-            foreach (var ch in segment.Text)
+            buffer.Clear();
+            openTags.Clear();
+            foreach (var segment in MarkupTokenizer.Tokenize(((SceneText)block).Markup))
             {
-                buffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
-                _bodyMarkup = buffer.ToString();
-                Refresh();
-                if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                if (segment.IsTag)
                 {
-                    msPerChar = 0;
+                    MarkupTokenizer.UpdateTagStack(openTags, segment.Text);
+                    continue;
                 }
 
-                msPerChar = await TypewriterDelay.DelayAsync(msPerChar, ct);
+                foreach (var ch in segment.Text)
+                {
+                    buffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
+                    _partial = buffer.ToString();
+                    Refresh();
+                    if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                    {
+                        msPerChar = 0;
+                    }
+
+                    msPerChar = await TypewriterDelay.DelayAsync(msPerChar, ct);
+                }
             }
+
+            _progress++;
+            _partial = string.Empty;
         }
 
         // Нажатия во время анимации не должны «проскакивать» в меню выбора (см. README).
@@ -161,7 +203,8 @@ public sealed class TuiShell
         }
 
         // Финальный рендер полного тела (в т.ч. при тихой отмене токена и пропуске).
-        _bodyMarkup = node.Body;
+        _progress = _blocks.Count;
+        _partial = string.Empty;
         Refresh();
     }
 
@@ -177,7 +220,9 @@ public sealed class TuiShell
         _messageLog.Clear();
         _shownNodeId = string.Empty;
         _bodyTitle = "Конец истории";
-        _bodyMarkup = BuildEndingMarkup(story, state);
+        _blocks = [new SceneText(BuildEndingMarkup(story, state))];
+        _progress = _blocks.Count;
+        _partial = string.Empty;
         SetState(state);
         SetFooter(new Panel(new Markup("[grey]Enter — продолжить[/]"))
         {
@@ -291,10 +336,11 @@ public sealed class TuiShell
 
     private IRenderable RenderBody()
     {
-        var content = _bodyMarkup.Length == 0 ? new Markup(string.Empty) : new Markup(_bodyMarkup);
+        var content = SceneBodyRenderer.Build(_blocks, _progress, _partial, _border, _accentStyle);
         return new Panel(content)
         {
             Border = _border,
+            BorderStyle = _accentStyle,
             Header = new PanelHeader(_bodyTitle.Length == 0 ? " " : _bodyTitle),
             Expand = true,
         };

@@ -1,11 +1,14 @@
+using TextQuestEngine.Core;
+using TextQuestEngine.Rendering;
 using TextQuestEngine.Stories.Model;
 
 namespace TextQuestEngine.Stories.Validation;
 
 /// <summary>
 /// Валидация структуры истории: висячие таргеты выборов и Goto, тупики без пометки окончания,
-/// best-effort проверка условий на неизвестные флаги/переменные/предметы.
-/// Чистая проверка: без мутаций входной модели и без загрузки файлов.
+/// best-effort проверка условий на неизвестные флаги/переменные/предметы, а также сцены:
+/// неизвестные спикеры @say, темы @theme, цвета персонажей и наличие файлов ассетов.
+/// Чистая проверка модели без мутаций; файлы ассетов проверяются только при заданном storyDir.
 /// </summary>
 public sealed class StoryValidator
 {
@@ -17,8 +20,10 @@ public sealed class StoryValidator
 
     /// <summary>Валидирует структуру истории.</summary>
     /// <param name="story">Иммутабельная модель истории.</param>
+    /// <param name="storyDir">Папка истории для проверки ассетов сцены (art/, audio/);
+    /// <c>null</c> — файлы ассетов не проверяются.</param>
     /// <returns>Отчёт с ошибками и предупреждениями.</returns>
-    public ValidationReport Validate(StoryDocument story)
+    public ValidationReport Validate(StoryDocument story, string? storyDir = null)
     {
         ArgumentNullException.ThrowIfNull(story);
 
@@ -80,8 +85,13 @@ public sealed class StoryValidator
         // Проход 2: проверки по узлам.
         // Пустые label не проверяем: guard конструктора Choice режет их ещё на загрузке
         // (ArgumentException ловится в Program как ошибка загрузки истории).
+        CheckCharacters(story, errors);
+
+        var knownSpeakers = new HashSet<string>(story.CharactersOrEmpty.Select(c => c.Id), StringComparer.Ordinal);
         foreach (var (nodeId, node) in story.Nodes)
         {
+            CheckScene(nodeId, node, story, knownSpeakers, storyDir, errors);
+
             var seenLabels = new HashSet<string>(StringComparer.Ordinal);
             foreach (var choice in node.Choices)
             {
@@ -135,6 +145,96 @@ public sealed class StoryValidator
         }
 
         return new ValidationReport(errors);
+    }
+
+    /// <summary>
+    /// Персонажи: уникальность id и валидность цвета (имя Spectre-цвета или hex).
+    /// Дубликат id обычно ловит парсер; здесь — защита для программно собранных документов.
+    /// </summary>
+    private static void CheckCharacters(StoryDocument story, List<ValidationError> errors)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var character in story.CharactersOrEmpty)
+        {
+            if (!seen.Add(character.Id))
+            {
+                errors.Add(new ValidationError(
+                    ValidationErrorLevel.Error,
+                    $"Персонаж '{character.Id}' определён дважды.",
+                    NodeId: string.Empty));
+                continue;
+            }
+
+            if (character.Color is not null && !StyleParsing.IsValid(character.Color))
+            {
+                errors.Add(new ValidationError(
+                    ValidationErrorLevel.Error,
+                    $"У персонажа '{character.Id}' невалидный цвет '{character.Color}' — ожидается имя Spectre-цвета или hex вида #RRGGBB.",
+                    NodeId: string.Empty));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Сцена узла: спикеры @say должны быть определены, темы @theme — известны,
+    /// ассеты @art/@music/@sound (кроме «stop») — существовать (warning; только при заданном storyDir).
+    /// </summary>
+    private static void CheckScene(
+        string nodeId,
+        Node node,
+        StoryDocument story,
+        HashSet<string> knownSpeakers,
+        string? storyDir,
+        List<ValidationError> errors)
+    {
+        var missingAssets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var element in node.SceneOrEmpty)
+        {
+            switch (element)
+            {
+                case Say say when !knownSpeakers.Contains(say.SpeakerId):
+                    errors.Add(new ValidationError(
+                        ValidationErrorLevel.Error,
+                        $"Реплика в узле '{nodeId}' ссылается на неопределённого персонажа '{say.SpeakerId}' — добавьте 'character {say.SpeakerId} \"Имя\"' на верхний уровень.",
+                        nodeId));
+                    break;
+
+                case SceneDirective { Kind: SceneDirectiveKind.Theme } theme when !SceneThemes.IsKnown(theme.Argument):
+                    errors.Add(new ValidationError(
+                        ValidationErrorLevel.Error,
+                        $"Узел '{nodeId}': неизвестная тема '{theme.Argument}' — доступны: {string.Join(", ", SceneThemes.Accents.Keys)}.",
+                        nodeId));
+                    break;
+
+                case SceneDirective { Kind: SceneDirectiveKind.Art } art:
+                    if (storyDir is not null && !File.Exists(Path.Combine(storyDir, "art", art.Argument + ".txt")))
+                    {
+                        missingAssets.Add($"арт «{art.Argument}» (art/{art.Argument}.txt)");
+                    }
+
+                    break;
+
+                case SceneDirective { Kind: SceneDirectiveKind.Music or SceneDirectiveKind.Sound } audio when audio.Argument != "stop":
+                    if (storyDir is not null
+                        && !File.Exists(Path.Combine(storyDir, "audio", audio.Argument + ".wav"))
+                        && !File.Exists(Path.Combine(storyDir, "audio", audio.Argument + ".mp3")))
+                    {
+                        var kind = audio.Kind == SceneDirectiveKind.Music ? "музыка" : "звук";
+                        missingAssets.Add($"{kind} «{audio.Argument}» (audio/{audio.Argument}.wav|mp3)");
+                    }
+
+                    break;
+            }
+        }
+
+        foreach (var asset in missingAssets)
+        {
+            errors.Add(new ValidationError(
+                ValidationErrorLevel.Warning,
+                $"Узел '{nodeId}': ассет не найден рядом с историей: {asset}.",
+                nodeId,
+                Warning: WarningLevel.MissingAsset));
+        }
     }
 
     /// <summary>

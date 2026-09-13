@@ -34,11 +34,14 @@ public sealed class StoryScriptParser
     private string? _headerTitle;
     private string? _headerAuthor;
     private string? _startNodeId;
+    private readonly List<Character> _characters = [];
+    private readonly Dictionary<string, int> _characterLineNumbers = new(StringComparer.Ordinal);
 
     // Текущий узел (state machine): заголовок, тело, выборы.
     private string? _nodeId;
     private string? _nodeTitle;
-    private List<string> _body = [];
+    private readonly List<SceneElement> _scene = [];
+    private readonly StringBuilder _paragraph = new();
     private List<Choice> _choices = [];
     private bool _pendingBlank;
     private ChoiceDraft? _choice;
@@ -155,11 +158,19 @@ public sealed class StoryScriptParser
             case "story":
                 ParseStoryDirective(line, rest);
                 break;
+            case "character":
+                ParseCharacterDirective(line, rest);
+                break;
             case "start":
                 ParseStartDirective(line, rest);
                 break;
             default:
-                throw Fail(line, 0, "ожидалась директива 'story', 'start' или заголовок узла 'имя \"Заголовок\":'");
+                if (content[0] == '@')
+                {
+                    throw Fail(line, 0, "директива '@' должна находиться внутри узла (с отступом)");
+                }
+
+                throw Fail(line, 0, "ожидалась директива 'story', 'character', 'start' или заголовок узла 'имя \"Заголовок\":'");
         }
     }
 
@@ -230,6 +241,54 @@ public sealed class StoryScriptParser
         _headerAuthor = author;
     }
 
+    private void ParseCharacterDirective(SourceLine line, string rest)
+    {
+        var j = 0;
+        while (j < rest.Length && IsWordChar(rest[j]))
+        {
+            j++;
+        }
+
+        var id = rest[..j];
+        if (!IdentRegex.IsMatch(id))
+        {
+            throw Fail(line, 0, "ожидался id персонажа после 'character'");
+        }
+
+        var i = SkipSpaces(rest, j);
+        if (i >= rest.Length || rest[i] != '"')
+        {
+            throw Fail(line, 0, "ожидалось имя персонажа в кавычках");
+        }
+
+        string name;
+        (name, i) = ReadQuoted(rest, i, line, "имени персонажа");
+
+        string? color = null;
+        i = SkipSpaces(rest, i);
+        if (i < rest.Length)
+        {
+            const string prefix = "color=";
+            if (!rest[i..].StartsWith(prefix, StringComparison.Ordinal))
+            {
+                throw Fail(line, 0, "ожидалось 'color=ЦВЕТ' или конец строки");
+            }
+
+            color = rest[(i + prefix.Length)..].Trim();
+            if (color.Length == 0 || color.Contains(' '))
+            {
+                throw Fail(line, i + prefix.Length, "ожидалось имя Spectre-цвета или hex вида #RRGGBB");
+            }
+        }
+
+        if (!_characterLineNumbers.TryAdd(id, line.Number))
+        {
+            throw Fail(line, 0, $"персонаж '{id}' уже определён (строка {_characterLineNumbers[id]})");
+        }
+
+        _characters.Add(new Character(id, name, color));
+    }
+
     private void ParseStartDirective(SourceLine line, string rest)
     {
         if (_startNodeId is not null)
@@ -285,7 +344,8 @@ public sealed class StoryScriptParser
 
         _nodeId = id;
         _nodeTitle = title;
-        _body = [];
+        _scene.Clear();
+        _paragraph.Clear();
         _choices = [];
         _pendingBlank = false;
         _choice = null;
@@ -335,18 +395,122 @@ public sealed class StoryScriptParser
             throw Fail(line, 0, "эффект '-> узел' допустим только внутри выбора (с отступом под строкой '*')");
         }
 
+        if (line.Content[0] == '@')
+        {
+            ParseDirectiveLine(line);
+            return;
+        }
+
         AddBodyLine(line.Content);
     }
 
     private void AddBodyLine(string content)
     {
-        if (_pendingBlank && _body.Count > 0)
+        if (_pendingBlank && _paragraph.Length > 0)
         {
-            _body.Add(string.Empty);
+            FlushParagraph();
         }
 
         _pendingBlank = false;
-        _body.Add(content);
+        if (_paragraph.Length > 0)
+        {
+            _paragraph.Append('\n');
+        }
+
+        _paragraph.Append(content);
+    }
+
+    private void FlushParagraph()
+    {
+        if (_paragraph.Length == 0)
+        {
+            return;
+        }
+
+        _scene.Add(new Paragraph(_paragraph.ToString()));
+        _paragraph.Clear();
+    }
+
+    /// <summary>Директива тела узла: <c>@music|@sound|@art|@theme имя</c> или <c>@say id "реплика"</c>.</summary>
+    private void ParseDirectiveLine(SourceLine line)
+    {
+        FlushParagraph();
+        _pendingBlank = false;
+
+        var content = line.Content;
+        var spaceIndex = content.IndexOf(' ');
+        var name = (spaceIndex < 0 ? content[1..] : content[1..spaceIndex]).TrimEnd();
+        var rest = spaceIndex < 0 ? string.Empty : content[(spaceIndex + 1)..].Trim();
+        switch (name)
+        {
+            case "music":
+                _scene.Add(new SceneDirective(SceneDirectiveKind.Music, ParseDirectiveArg(rest, line, "music", allowStop: true)));
+                break;
+            case "sound":
+                _scene.Add(new SceneDirective(SceneDirectiveKind.Sound, ParseDirectiveArg(rest, line, "sound")));
+                break;
+            case "art":
+                _scene.Add(new SceneDirective(SceneDirectiveKind.Art, ParseDirectiveArg(rest, line, "art")));
+                break;
+            case "theme":
+                _scene.Add(new SceneDirective(SceneDirectiveKind.Theme, ParseDirectiveArg(rest, line, "theme")));
+                break;
+            case "say":
+                ParseSayLine(line, rest);
+                break;
+            default:
+                throw Fail(line, 0, $"неизвестная директива '@{name}' — доступны @music/@sound/@art/@theme/@say");
+        }
+    }
+
+    private string ParseDirectiveArg(string rest, SourceLine line, string name, bool allowStop = false)
+    {
+        if (allowStop && rest == "stop")
+        {
+            return rest;
+        }
+
+        if (!IdentRegex.IsMatch(rest))
+        {
+            var expected = allowStop ? " или 'stop'" : string.Empty;
+            throw Fail(line, 0, $"после '@{name}' ожидалось имя ассета{expected}");
+        }
+
+        return rest;
+    }
+
+    private void ParseSayLine(SourceLine line, string rest)
+    {
+        var j = 0;
+        while (j < rest.Length && IsWordChar(rest[j]))
+        {
+            j++;
+        }
+
+        var speaker = rest[..j];
+        if (!IdentRegex.IsMatch(speaker))
+        {
+            throw Fail(line, 1, "ожидался id персонажа после '@say'");
+        }
+
+        var i = SkipSpaces(rest, j);
+        if (i >= rest.Length || rest[i] != '"')
+        {
+            throw Fail(line, 1 + i, "ожидается реплика персонажа в кавычках");
+        }
+
+        var (text, pos) = ReadQuoted(rest, i, line, "реплике");
+        if (SkipSpaces(rest, pos) < rest.Length)
+        {
+            throw Fail(line, 1 + pos, "лишний текст после реплики");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw Fail(line, 1 + i, "реплика не может быть пустой");
+        }
+
+        _scene.Add(new Say(speaker, text));
     }
 
     private void StartChoice(SourceLine line)
@@ -487,6 +651,11 @@ public sealed class StoryScriptParser
             throw Fail(line, 0, "выбор '*' должен быть на том же отступе, что и предыдущие выборы узла");
         }
 
+        if (content[0] == '@')
+        {
+            throw Fail(line, 0, "директивы '@' допустимы только в теле узла (до выборов)");
+        }
+
         if (content.StartsWith("->", StringComparison.Ordinal))
         {
             var target = content[2..].Trim();
@@ -623,7 +792,8 @@ public sealed class StoryScriptParser
             Author: _headerAuthor ?? string.Empty,
             StartNodeId: startNodeId,
             Nodes: _nodes.ToDictionary(node => node.Id, node => node, StringComparer.Ordinal),
-            StringId: stringId);
+            StringId: stringId,
+            Characters: _characters.Count > 0 ? _characters : null);
     }
 
     private void FinalizeNode()
@@ -638,11 +808,15 @@ public sealed class StoryScriptParser
             CloseChoice();
         }
 
+        FlushParagraph();
         var body = BuildBody();
-        _nodes.Add(new Node(_nodeId, _nodeTitle!, body, _choices));
+        // Узел из одних абзацев (без директив) эквивалентен легаси/JSON-узлу: Scene = null.
+        var hasDirectives = _scene.Any(element => element is not Paragraph);
+        var scene = hasDirectives ? _scene.ToList() : null;
+        _nodes.Add(new Node(_nodeId, _nodeTitle!, body, _choices, scene));
         _nodeId = null;
         _nodeTitle = null;
-        _body = [];
+        _scene.Clear();
         _choices = [];
         _pendingBlank = false;
         _choice = null;
@@ -651,12 +825,8 @@ public sealed class StoryScriptParser
 
     private string BuildBody()
     {
-        while (_body.Count > 0 && _body[^1].Length == 0)
-        {
-            _body.RemoveAt(_body.Count - 1);
-        }
-
-        return string.Join("\n", _body);
+        var paragraphs = _scene.OfType<Paragraph>().Select(p => p.Text);
+        return string.Join("\n\n", paragraphs);
     }
 
     // --- Условия: токенайзер и рекурсивный спуск ---

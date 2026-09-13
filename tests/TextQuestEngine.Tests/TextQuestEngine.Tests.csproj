@@ -23,10 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Демо-история копируется в тестовый вывод (AppContext.BaseDirectory/stories/TheLantern/story.story). -->
-    <Content Include="../../stories/TheLantern/story.story"
+    <!-- Демо-история целиком (сценарий + ассеты) копируется в тестовый вывод
+         (AppContext.BaseDirectory/stories/TheLantern/...). -->
+    <Content Include="../../stories/TheLantern/**/*"
              CopyToOutputDirectory="PreserveNewest"
-             Link="stories\TheLantern\story.story" />
+             Link="stories\TheLantern\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

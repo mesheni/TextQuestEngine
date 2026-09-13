@@ -79,11 +79,12 @@ public sealed class TuiRenderer : IRenderer
     }
 
     /// <inheritdoc/>
-    public async Task NodePanelAsync(Node node, GameState state, CancellationToken ct)
+    public async Task NodePanelAsync(Node node, StoryDocument story, GameState state, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(story);
 
-        await _shell.ShowNodeAsync(node, state, ct);
+        await _shell.ShowNodeAsync(node, story, state, ct);
     }
 
     /// <inheritdoc/>

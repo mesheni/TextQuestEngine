@@ -32,7 +32,8 @@ public sealed class GameApp
         StoryDocument story,
         string? initialSlot,
         bool splash,
-        EngineSettings settings);
+        EngineSettings settings,
+        string? storyDir);
 
     /// <summary>Создаёт приложение.</summary>
     /// <param name="console">Консоль Spectre.</param>
@@ -87,7 +88,8 @@ public sealed class GameApp
             return 1;
         }
 
-        var validation = new StoryValidator().Validate(story);
+        var storyDir = Path.GetDirectoryName(Path.GetFullPath(_cli.StoryPath!));
+        var validation = new StoryValidator().Validate(story, storyDir);
         foreach (var error in validation.Errors)
         {
             var color = error.Level == ValidationErrorLevel.Error ? "red" : "yellow";
@@ -102,7 +104,7 @@ public sealed class GameApp
         EngineResult result;
         try
         {
-            result = await _runSession(_console, _cli, story, initialSlot: null, splash: true, _settings);
+            result = await _runSession(_console, _cli, story, initialSlot: null, splash: true, _settings, storyDir);
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("non-interactive", StringComparison.Ordinal))
         {
@@ -190,7 +192,8 @@ public sealed class GameApp
             var result = EngineResult.Error;
             try
             {
-                result = await _runSession(_console, _cli, play.Story.Story, play.SlotToLoad, splash: false, _settings);
+                var storyDir = Path.GetDirectoryName(Path.GetFullPath(play.Story.SourcePath));
+                result = await _runSession(_console, _cli, play.Story.Story, play.SlotToLoad, splash: false, _settings, storyDir);
             }
             catch (InvalidOperationException ex) when (ex.Message.Contains("non-interactive", StringComparison.Ordinal))
             {

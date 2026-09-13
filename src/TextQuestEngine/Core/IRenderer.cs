@@ -24,8 +24,8 @@ public interface IRenderer
     /// <summary>Выводит регион-раскладку: header/body/footer как независимые секции.</summary>
     Task LayoutAsync(Func<Task> header, Func<Task> body, Func<Task> footer, CancellationToken ct);
 
-    /// <summary>Выводит панель узла: заголовок, текст повествования и доступные выборы.</summary>
-    Task NodePanelAsync(Node node, GameState state, CancellationToken ct);
+    /// <summary>Выводит панель узла: заголовок, текст повествования, реплики персонажей и доступные выборы.</summary>
+    Task NodePanelAsync(Node node, StoryDocument story, GameState state, CancellationToken ct);
 
     /// <summary>
     /// Показывает экран концовки (титры: название, автор, финальная сцена, статистика) и ждёт

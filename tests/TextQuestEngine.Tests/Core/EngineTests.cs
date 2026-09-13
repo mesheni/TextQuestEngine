@@ -329,7 +329,7 @@ public class EngineTests
             return Task.CompletedTask;
         }
 
-        public Task NodePanelAsync(Node node, GameState state, CancellationToken ct)
+        public Task NodePanelAsync(Node node, StoryDocument story, GameState state, CancellationToken ct)
         {
             Log.Add($"NODE:{node.Id}");
             return Task.CompletedTask;

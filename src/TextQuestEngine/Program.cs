@@ -56,5 +56,6 @@ static void PrintUsage()
     AnsiConsole.MarkupLine("  [bold]--saves-dir <path>[/]    корень сохранений (по умолчанию — stories/.saves в build-выводе)");
     AnsiConsole.MarkupLine("  [bold]--settings <path>[/]     путь к settings.json (по умолчанию — settings.json в build-выводе)");
     AnsiConsole.MarkupLine("  [bold]--no-typewriter[/]       отключить эффект печатной машинки (только этот запуск; настройки в меню)");
+    AnsiConsole.MarkupLine("  [bold]--no-audio[/]            отключить звук и музыку (только этот запуск; настройки в меню)");
     AnsiConsole.MarkupLine("  [bold]--plain[/]               потоковый режим вместо полноэкранного TUI");
 }

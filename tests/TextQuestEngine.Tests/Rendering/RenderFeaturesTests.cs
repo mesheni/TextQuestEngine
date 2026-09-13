@@ -16,6 +16,19 @@ public class RenderFeaturesTests
 
     private static Node Node(string body) => new("n1", "Локация", body, []);
 
+    /// <summary>Узел + история-обёртка для нового контракта NodePanelAsync.</summary>
+    private static (Node Node, StoryDocument Story) Scene(string body)
+    {
+        var node = Node(body);
+        var story = new StoryDocument(
+            Guid.NewGuid(),
+            "Т",
+            "",
+            "n1",
+            new Dictionary<string, Node>(StringComparer.Ordinal) { ["n1"] = node });
+        return (node, story);
+    }
+
     /// <summary>
     /// NodePanelAsync с TypewriterMsPerChar=0 пишет полное тело немедленно.
     /// </summary>
@@ -25,8 +38,9 @@ public class RenderFeaturesTests
         var console = new TestConsole();
         var renderer = CreateRenderer(console);
         var body = "Ты стоишь на перекрёстке. Воет ветер.";
+        var (node, story) = Scene(body);
 
-        await renderer.NodePanelAsync(Node(body), GameState.Initial("n1"), default);
+        await renderer.NodePanelAsync(node, story, GameState.Initial("n1"), default);
 
         Assert.Contains(body, console.Output, StringComparison.Ordinal);
         Assert.Contains("Локация", console.Output, StringComparison.Ordinal);
@@ -41,8 +55,9 @@ public class RenderFeaturesTests
     {
         var console = new TestConsole();
         var renderer = CreateRenderer(console);
+        var (node, story) = Scene("Стражник: [bold]boss[/] рядом.");
 
-        await renderer.NodePanelAsync(Node("Стражник: [bold]boss[/] рядом."), GameState.Initial("n1"), default);
+        await renderer.NodePanelAsync(node, story, GameState.Initial("n1"), default);
 
         Assert.Contains("boss", console.Output, StringComparison.Ordinal);
         Assert.Contains("Стражник:", console.Output, StringComparison.Ordinal);
@@ -90,9 +105,10 @@ public class RenderFeaturesTests
         var renderer = CreateRenderer(console);
         using var cts = new CancellationTokenSource();
         cts.Cancel();
+        var (node, story) = Scene("Полный текст узла.");
 
         // Не должно бросать OperationCanceledException.
-        await renderer.NodePanelAsync(Node("Полный текст узла."), GameState.Initial("n1"), cts.Token);
+        await renderer.NodePanelAsync(node, story, GameState.Initial("n1"), cts.Token);
 
         Assert.Contains("Полный текст узла.", console.Output, StringComparison.Ordinal);
     }
@@ -125,12 +141,13 @@ public class RenderFeaturesTests
         var console = new TestConsole();
         const string body = "Длинный текст сцены для эффекта печатной машинки.";
         var renderer = CreateRenderer(console, new RendererOptions(TypewriterMsPerChar: 5));
+        var (node, story) = Scene(body);
 
         console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
         console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
         console.Input.PushKey(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
 
-        await renderer.NodePanelAsync(Node(body), GameState.Initial("n1"), default);
+        await renderer.NodePanelAsync(node, story, GameState.Initial("n1"), default);
 
         Assert.Contains(body, console.Output, StringComparison.Ordinal);
         Assert.False(console.Input.IsKeyAvailable(), "буфер должен быть чист после анимации");

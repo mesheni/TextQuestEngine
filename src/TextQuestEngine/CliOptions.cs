@@ -3,13 +3,14 @@ namespace TextQuestEngine;
 /// <summary>
 /// Разобранные аргументы командной строки. Поддерживаются: <c>--story &lt;path&gt;</c>,
 /// <c>--saves-dir &lt;path&gt;</c>, <c>--settings &lt;path&gt;</c>, флаги <c>--no-typewriter</c>,
-/// <c>--plain</c>, <c>--help</c>. Все имена регистронезависимы (единая конвенция — раньше
+/// <c>--no-audio</c>, <c>--plain</c>, <c>--help</c>. Все имена регистронезависимы (единая конвенция — раньше
 /// --story был case-sensitive, а --no-typewriter нет). Без <c>--story</c> открывается меню сценариев.
 /// </summary>
 public sealed record CliOptions(
     string? StoryPath,
     string SavesDir,
     bool NoTypewriter = false,
+    bool NoAudio = false,
     bool Plain = false,
     bool Help = false,
     string? SettingsPath = null)
@@ -24,6 +25,7 @@ public sealed record CliOptions(
         string? storyPath = null;
         var savesDir = defaultSavesDir;
         var noTypewriter = false;
+        var noAudio = false;
         var plain = false;
         var help = false;
         string? settingsPath = null;
@@ -72,6 +74,10 @@ public sealed record CliOptions(
                     noTypewriter = true;
                     break;
 
+                case "--no-audio":
+                    noAudio = true;
+                    break;
+
                 case "--plain":
                     plain = true;
                     break;
@@ -90,7 +96,7 @@ public sealed record CliOptions(
             }
         }
 
-        return new CliOptions(storyPath, savesDir, noTypewriter, plain, help, settingsPath);
+        return new CliOptions(storyPath, savesDir, noTypewriter, noAudio, plain, help, settingsPath);
     }
 
     private static bool TryTakeValue(string[] args, ref int index, out string value)

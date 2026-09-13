@@ -8,15 +8,17 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Демо-история копируется в вывод рядом с exe (AppContext.BaseDirectory/stories/TheLantern/story.story).
+    <!-- Демо-история целиком (сценарий + ассеты art/, audio/) копируется в вывод рядом с exe
+         (AppContext.BaseDirectory/stories/TheLantern/...).
          Content + Link (НЕ None/LinkBase): CopyToOutputDirectory уважает Link для output-относительного пути. -->
-    <Content Include="../../stories/TheLantern/story.story"
+    <Content Include="../../stories/TheLantern/**/*"
              CopyToOutputDirectory="PreserveNewest"
-             Link="stories\TheLantern\story.story" />
+             Link="stories\TheLantern\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

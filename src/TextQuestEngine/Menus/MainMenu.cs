@@ -112,7 +112,7 @@ public sealed class MainMenu : IMainMenu
         {
             var prompt = new SelectionPrompt<SettingsOption>()
                 .Title("[bold yellow]Настройки[/]")
-                .PageSize(8);
+                .PageSize(10);
             prompt.UseConverter(option => option.IsBack ? BackLabel : option.Describe(current));
             prompt.AddChoices(
                 new SettingsOption(
@@ -124,6 +124,15 @@ public sealed class MainMenu : IMainMenu
                 new SettingsOption(
                     s => $"Стиль рамки: {DescribeBorder(s.PanelBorderStyle)}",
                     s => s with { PanelBorderStyle = NextBorder(s.PanelBorderStyle) }),
+                new SettingsOption(
+                    s => $"Звук: {(s.AudioEnabled ? "вкл" : "[red]выкл[/]")}",
+                    s => s with { AudioEnabled = !s.AudioEnabled }),
+                new SettingsOption(
+                    s => $"Громкость музыки: {s.MusicVolume}%",
+                    s => s with { MusicVolume = CycleVolume(s.MusicVolume) }),
+                new SettingsOption(
+                    s => $"Громкость звуков: {s.SoundVolume}%",
+                    s => s with { SoundVolume = CycleVolume(s.SoundVolume) }),
                 new SettingsOption());
             prompt.CancelResult = () => null!;
 
@@ -151,6 +160,9 @@ public sealed class MainMenu : IMainMenu
             >= 6 => 3,
             _ => 20,
         };
+
+    /// <summary>Цикл громкости: +10%, после 100% — в 0.</summary>
+    private static int CycleVolume(int current) => current >= 100 ? 0 : current + 10;
 
     private static string DescribeBorder(PanelBorderStyle border) => border switch
     {

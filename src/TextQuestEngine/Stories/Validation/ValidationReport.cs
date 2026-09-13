@@ -21,6 +21,9 @@ public enum WarningLevel
 
     /// <summary>В узле есть несколько выборов с одинаковым label — они неразличимы для игрока.</summary>
     DuplicateChoiceLabel,
+
+    /// <summary>Ассет сцены (арт или аудиофайл из @art/@music/@sound) не найден рядом с историей.</summary>
+    MissingAsset,
 }
 
 /// <summary>Одна ошибка или предупреждение валидации.</summary>

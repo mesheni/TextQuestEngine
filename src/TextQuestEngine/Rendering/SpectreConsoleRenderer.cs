@@ -19,14 +19,18 @@ public sealed class SpectreConsoleRenderer : IRenderer
     private readonly IAnsiConsole _console;
     private readonly RendererOptions _options;
     private readonly BoxBorder _border;
+    private readonly IAssetLocator? _assetLocator;
+    private string _accentColor = SceneComposer.DefaultAccent;
 
     /// <summary>Создаёт рендерер над консолью Spectre.</summary>
     /// <param name="console">Консоль (в тестах — <c>Spectre.Console.Testing.TestConsole</c>).</param>
     /// <param name="options">Настройки рендеринга.</param>
-    public SpectreConsoleRenderer(IAnsiConsole console, RendererOptions options)
+    /// <param name="assetLocator">Локатор ассетов истории; <c>null</c> — арты рендерятся заглушками.</param>
+    public SpectreConsoleRenderer(IAnsiConsole console, RendererOptions options, IAssetLocator? assetLocator = null)
     {
         _console = console ?? throw new ArgumentNullException(nameof(console));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _assetLocator = assetLocator;
         _border = options.PanelBorderStyle switch
         {
             Core.PanelBorderStyle.Rounded => BoxBorder.Rounded,
@@ -90,14 +94,23 @@ public sealed class SpectreConsoleRenderer : IRenderer
     }
 
     /// <inheritdoc/>
-    public Task NodePanelAsync(Node node, GameState state, CancellationToken ct)
+    public Task NodePanelAsync(Node node, StoryDocument story, GameState state, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(story);
 
-        // Ранняя синхронная валидация тела: произвольный валидный Spectre markup проходит насквозь.
-        _ = new Markup(node.Body);
+        var scene = ComposeScene(node, story);
 
-        return WriteNodePanelAsync(node, ct);
+        // Ранняя синхронная валидация: произвольный валидный Spectre markup проходит насквозь.
+        foreach (var block in scene.Blocks)
+        {
+            if (block is SceneText text)
+            {
+                _ = new Markup(text.Markup);
+            }
+        }
+
+        return WriteNodePanelAsync(node, scene, ct);
     }
 
     /// <inheritdoc/>
@@ -166,14 +179,14 @@ public sealed class SpectreConsoleRenderer : IRenderer
     }
 
     /// <summary>
-    /// Раскладка узла: строка заголовка (Markup), Rule, тело печатной машинки внутри Panel,
-    /// затем пустое правило-разделитель.
+    /// Раскладка узла: строка заголовка (в цвете темы), Rule, тело сцены печатной машинки внутри
+    /// панели (рамка в цвете темы), затем пустое правило-разделитель.
     /// </summary>
-    private async Task WriteNodePanelAsync(Node node, CancellationToken ct)
+    private async Task WriteNodePanelAsync(Node node, ComposedScene scene, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(node.Title))
         {
-            _console.Write(new Markup(node.Title));
+            _console.Write(new Markup($"[bold {_accentColor}]{node.Title}[/]"));
         }
 
         _console.Write(new Rule(string.Empty));
@@ -182,47 +195,74 @@ public sealed class SpectreConsoleRenderer : IRenderer
         if (msPerChar == 0)
         {
             // Мгновенный режим (в тестах): панель пишется целиком без LiveDisplay-перерисовок.
-            _console.Write(CreateBodyPanel(new Markup(node.Body)));
+            _console.Write(CreateBodyPanel(
+                SceneBodyRenderer.Build(scene.Blocks, scene.Blocks.Count, string.Empty, _border, AccentStyle()),
+                _border,
+                AccentStyle()));
         }
         else
         {
-            await WritePanelTypewriterAsync(node.Body, ct);
+            await WritePanelTypewriterAsync(scene, ct);
         }
 
         // Пустое правило-разделитель после панели.
         _console.Write(new Rule(string.Empty));
     }
 
-    private async Task WritePanelTypewriterAsync(string body, CancellationToken ct)
+    private async Task WritePanelTypewriterAsync(ComposedScene scene, CancellationToken ct)
     {
         var msPerChar = _options.TypewriterMsPerChar;
-        var openTags = new List<string>();
-        var styledBuffer = new StringBuilder();
+        var accent = AccentStyle();
+        var live = _console.Live(CreateBodyPanel(
+            SceneBodyRenderer.Build(scene.Blocks, 0, string.Empty, _border, accent), _border, accent));
 
-        var live = _console.Live(CreateBodyPanel(new Markup(string.Empty)));
         await live.StartAsync(async context =>
         {
-            foreach (var segment in MarkupTokenizer.Tokenize(body))
+            var progress = 0;
+            foreach (var block in scene.Blocks)
             {
-                if (segment.IsTag)
+                if (block is SceneArt)
                 {
-                    MarkupTokenizer.UpdateTagStack(openTags, segment.Text);
+                    // Арт появляется целиком (поблочно, не посимвольно).
+                    progress++;
+                    context.UpdateTarget(CreateBodyPanel(
+                        SceneBodyRenderer.Build(scene.Blocks, progress, string.Empty, _border, accent),
+                        _border,
+                        accent));
                     continue;
                 }
 
-                foreach (var ch in segment.Text)
+                var styledBuffer = new StringBuilder();
+                var openTags = new List<string>();
+                foreach (var segment in MarkupTokenizer.Tokenize(((SceneText)block).Markup))
                 {
-                    // Буфер хранит УЖЕ обёрнутые символы, чтобы ранее набранный
-                    // стилизованный текст не терял стиль при перерисовке панели.
-                    styledBuffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
-                    context.UpdateTarget(CreateBodyPanel(new Markup(styledBuffer.ToString())));
-                    if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                    if (segment.IsTag)
                     {
-                        msPerChar = 0;
+                        // Голые теги не эмитятся: Markup(tag) в 0.57.2 бросает
+                        // InvalidOperationException ("malformed markup tag") — только учёт для стиля.
+                        MarkupTokenizer.UpdateTagStack(openTags, segment.Text);
+                        continue;
                     }
 
-                    msPerChar = await DelayAsync(msPerChar, ct);
+                    foreach (var ch in segment.Text)
+                    {
+                        // Буфер хранит УЖЕ обёрнутые символы, чтобы ранее набранный
+                        // стилизованный текст не терял стиль при перерисовке панели.
+                        styledBuffer.Append(MarkupTokenizer.Wrap(openTags, ch.ToString()));
+                        context.UpdateTarget(CreateBodyPanel(
+                            SceneBodyRenderer.Build(scene.Blocks, progress, styledBuffer.ToString(), _border, accent),
+                            _border,
+                            accent));
+                        if (msPerChar > 0 && ConsoleInputBuffer.TryReadSkip(_console))
+                        {
+                            msPerChar = 0;
+                        }
+
+                        msPerChar = await DelayAsync(msPerChar, ct);
+                    }
                 }
+
+                progress++;
             }
         });
 
@@ -241,7 +281,22 @@ public sealed class SpectreConsoleRenderer : IRenderer
         }
     }
 
-    private Panel CreateBodyPanel(IRenderable content) => new(content) { Border = _border };
+    private Panel CreateBodyPanel(IRenderable content, BoxBorder border, Style? accent)
+        => SceneBodyRenderer.CreateBodyPanel(content, border, accent);
+
+    /// <summary>Компоновка сцены + применение темы узла (тема сохраняется до следующей @theme).</summary>
+    private ComposedScene ComposeScene(Node node, StoryDocument story)
+    {
+        var scene = SceneComposer.Compose(node, story, _assetLocator, StyleParsing.IsValid);
+        if (scene.ThemeName is not null)
+        {
+            _accentColor = SceneComposer.ResolveAccent(scene.ThemeName);
+        }
+
+        return scene;
+    }
+
+    private Style? AccentStyle() => StyleParsing.TryParse(_accentColor);
 
     /// <summary>
     /// Задержка печатной машинки. Отмена токена тихая: при отмене возвращается 0

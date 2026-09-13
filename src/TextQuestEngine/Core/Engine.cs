@@ -17,9 +17,12 @@ public sealed class Engine : IEngine
     private readonly IRenderer _renderer;
     private readonly IInput _input;
     private readonly ISaveManager? _saveManager;
+    private readonly IAudioService? _audioService;
+    private readonly IAssetLocator? _assetLocator;
     private readonly CancellationToken _ct;
     private readonly IConditionEvaluator _conditionEvaluator = new ConditionEvaluator();
     private readonly ISideEffectApplier _sideEffectApplier = new SideEffectApplier();
+    private string? _lastAudioNodeId;
 
     /// <summary>Создаёт движок для истории.</summary>
     /// <param name="story">История (node-graph).</param>
@@ -27,6 +30,8 @@ public sealed class Engine : IEngine
     /// <param name="input">Источник команд игрока.</param>
     /// <param name="saveManager">Менеджер сохранений, либо <c>null</c> — сохранения недоступны.</param>
     /// <param name="options">Настройки рендеринга.</param>
+    /// <param name="audioService">Сервис звука/музыки, либо <c>null</c> — звук недоступен.</param>
+    /// <param name="assetLocator">Локатор ассетов истории, либо <c>null</c> — ассеты недоступны.</param>
     /// <param name="ct">Токен отмены цикла.</param>
     public Engine(
         StoryDocument story,
@@ -34,12 +39,16 @@ public sealed class Engine : IEngine
         IInput input,
         ISaveManager? saveManager,
         RendererOptions options,
+        IAudioService? audioService = null,
+        IAssetLocator? assetLocator = null,
         CancellationToken ct = default)
     {
         _story = story ?? throw new ArgumentNullException(nameof(story));
         _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
         _input = input ?? throw new ArgumentNullException(nameof(input));
         _saveManager = saveManager;
+        _audioService = audioService;
+        _assetLocator = assetLocator;
         Options = options ?? throw new ArgumentNullException(nameof(options));
         _ct = ct;
         State = GameState.Initial(story.StartNodeId);
@@ -64,7 +73,11 @@ public sealed class Engine : IEngine
 
             State = State.MarkVisited(State.CurrentNodeId);
 
-            await _renderer.NodePanelAsync(node, State, _ct);
+            // Музыка/звуки — по директивам сцены, только при смене узла (перерисовка Look/Save
+            // не должна перезапускать трек).
+            await ProcessSceneAudioAsync(node, _ct);
+
+            await _renderer.NodePanelAsync(node, _story, State, _ct);
 
             // Выжившие выборы: условие либо отсутствует, либо выполнено против текущего состояния.
             // KeyNotFoundException — необъявленная переменная в условии (строгий контракт evaluator'а):
@@ -84,7 +97,8 @@ public sealed class Engine : IEngine
 
             if (surviving.Count == 0)
             {
-                // Экран концовки с титрами; ожидание «продолжить» — внутри рендерера.
+                // Музыка стихает на титрах; экран концовки ждёт «продолжить» внутри рендерера.
+                _audioService?.StopMusic();
                 await _renderer.ShowEndingAsync(_story, State, _ct);
                 return EngineResult.Finished;
             }
@@ -153,6 +167,49 @@ public sealed class Engine : IEngine
                         nameof(command),
                         command.GetType(),
                         $"Неизвестный тип команды: {command.GetType().Name}.");
+            }
+        }
+    }
+
+    /// <summary>Аудио-директивы сцены узла (@music/@sound); вызывается только при смене узла.</summary>
+    private async Task ProcessSceneAudioAsync(Node node, CancellationToken ct)
+    {
+        if (_audioService is null || _assetLocator is null
+            || string.Equals(_lastAudioNodeId, node.Id, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastAudioNodeId = node.Id;
+        foreach (var element in node.SceneOrEmpty)
+        {
+            if (element is not SceneDirective { Kind: SceneDirectiveKind.Music or SceneDirectiveKind.Sound } directive)
+            {
+                continue;
+            }
+
+            if (directive.Kind == SceneDirectiveKind.Music && directive.Argument == "stop")
+            {
+                _audioService.StopMusic();
+                continue;
+            }
+
+            var path = _assetLocator.ResolveAudio(directive.Argument);
+            if (path is null)
+            {
+                await _renderer.WriteMarkupAsync(
+                    $"[grey]Аудио не найдено: «{MarkupSanitizer.Escape(directive.Argument)}»[/]",
+                    ct);
+                continue;
+            }
+
+            if (directive.Kind == SceneDirectiveKind.Music)
+            {
+                _audioService.PlayMusic(path);
+            }
+            else
+            {
+                _audioService.PlaySound(path);
             }
         }
     }

@@ -23,6 +23,14 @@ public class TuiShellTests
     private static Node SampleNode()
         => new("n1", "Тёмный зал", "Вы нащупываете стену. [bold]Фонарь[/] мерцает.", []);
 
+    private static StoryDocument SampleStory()
+        => new(
+            Guid.NewGuid(),
+            "Демо",
+            "",
+            "n1",
+            new Dictionary<string, Node>(StringComparer.Ordinal) { ["n1"] = SampleNode() });
+
     private static GameState SampleState()
         => GameState.Initial("n1").MarkVisited("n1").AddItem("фонарь").SetVar("fear", 2);
 
@@ -37,7 +45,7 @@ public class TuiShellTests
 
         await shell.RunAsync(async () =>
         {
-            await shell.ShowNodeAsync(SampleNode(), SampleState(), default);
+            await shell.ShowNodeAsync(SampleNode(), SampleStory(), SampleState(), default);
         });
 
         Assert.Contains("Тёмный зал", console.Output, StringComparison.Ordinal);
@@ -90,7 +98,7 @@ public class TuiShellTests
         await shell.RunAsync(async () =>
         {
             shell.SetStory(story);
-            await shell.ShowNodeAsync(SampleNode(), SampleState(), default);
+            await shell.ShowNodeAsync(SampleNode(), SampleStory(), SampleState(), default);
         });
 
         Assert.Contains("Фонарь", console.Output, StringComparison.Ordinal);
@@ -104,7 +112,7 @@ public class TuiShellTests
 
         await shell.RunAsync(async () =>
         {
-            await shell.ShowNodeAsync(SampleNode(), SampleState(), default);
+            await shell.ShowNodeAsync(SampleNode(), SampleStory(), SampleState(), default);
             shell.AddMessage("[green]Сохранено: слот 'autosave'.[/]");
         });
 
@@ -122,9 +130,9 @@ public class TuiShellTests
 
         await shell.RunAsync(async () =>
         {
-            await shell.ShowNodeAsync(SampleNode(), SampleState(), default);
+            await shell.ShowNodeAsync(SampleNode(), SampleStory(), SampleState(), default);
             shell.AddMessage("Сохранено.");
-            await shell.ShowNodeAsync(SampleNode(), SampleState(), default);
+            await shell.ShowNodeAsync(SampleNode(), SampleStory(), SampleState(), default);
         });
 
         Assert.Contains("Сохранено.", console.Output, StringComparison.Ordinal);
@@ -139,9 +147,9 @@ public class TuiShellTests
 
         await shell.RunAsync(async () =>
         {
-            await shell.ShowNodeAsync(SampleNode(), SampleState(), default);
+            await shell.ShowNodeAsync(SampleNode(), SampleStory(), SampleState(), default);
             shell.AddMessage("Старое сообщение.");
-            await shell.ShowNodeAsync(node2, SampleState().Goto("n2"), default);
+            await shell.ShowNodeAsync(node2, SampleStory(), SampleState().Goto("n2"), default);
         });
 
         Assert.Contains("Погреб", console.Output, StringComparison.Ordinal);
